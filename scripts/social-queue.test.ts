@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LEAD_HEADERS, SOCIAL_HEADERS } from "@/lib/data/sheet-config";
+import { extractLeadRecords } from "@/lib/data/lead-list";
 import {
+  attachOutreach,
   classifyStage,
   extractSocialQueue,
+  extractSocialRecords,
   nextStepFor,
   prepareSocialQueue,
   queueSummary,
@@ -72,6 +75,15 @@ describe("social queue", () => {
     assert.equal(sentPhrase(items[1]?.sentAt ?? null, NOW), "Sent 16 days ago");
     assert.equal(items[2]?.stage, "not-interested");
     assert.equal(JSON.stringify(items).includes("FAKE-H-1"), false);
+    const joined = attachOutreach(extractLeadRecords(hvac, dental), extractSocialRecords(social, hvac, dental));
+    const heat = joined.find((item) => item.business === "Fixture Heat");
+    const dentalLead = joined.find((item) => item.business === "Fixture Dental");
+    assert.equal(heat?.outreach.length, 1);
+    assert.equal(heat?.outreach[0]?.stageLabel, "Ready to send");
+    assert.match(heat?.outreach[0]?.nextStep ?? "", /connection request/);
+    assert.equal(dentalLead?.outreach[0]?.stage, "replied");
+    assert.equal(JSON.stringify(joined).includes("FAKE-H-1"), false);
+    assert.equal(JSON.stringify(joined).includes("FAKE-D-1"), false);
   });
 
   it("maps common statuses and filters by channel and name", () => {

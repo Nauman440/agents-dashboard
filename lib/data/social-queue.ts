@@ -1,5 +1,5 @@
 import { parseSheetDate } from "@/lib/data/sheet-aggregate";
-import { asHttpUrl } from "@/lib/data/lead-list";
+import { asHttpUrl, type LeadDetail } from "@/lib/data/lead-list";
 import { findHeader } from "@/lib/data/sheet-config";
 import { OWNER_TIME_ZONE, startOfZonedDay } from "@/lib/time";
 
@@ -156,7 +156,11 @@ function leadLookup(hvac: string[][], dental: string[][]): Map<string, { niche: 
   return map;
 }
 
-export function extractSocialQueue(social: string[][], hvac: string[][] = [], dental: string[][] = []): SocialItem[] {
+export function extractSocialRecords(
+  social: string[][],
+  hvac: string[][] = [],
+  dental: string[][] = [],
+): { idKey: string; item: SocialItem }[] {
   const headers = social[0] ?? [];
   const idIdx = findHeader(headers, ["Lead ID"]);
   const businessIdx = findHeader(headers, ["Business name"]);
@@ -169,16 +173,19 @@ export function extractSocialQueue(social: string[][], hvac: string[][] = [], de
   const statusIdx = findHeader(headers, ["Status"]);
   const sentIdx = findHeader(headers, ["Date sent"]);
   const leads = leadLookup(hvac, dental);
-  const items: SocialItem[] = [];
+  const items: { idKey: string; item: SocialItem }[] = [];
   for (const row of social.slice(1)) {
     if (isBlank(row)) continue;
     const status = cell(row, statusIdx);
     const sentAt = parseSheetDate(cell(row, sentIdx), OWNER_TIME_ZONE)?.toISOString() ?? null;
     const stage = classifyStage(status, sentAt);
     const channel = channelOf(cell(row, channelIdx));
-    const match = leads.get(cell(row, idIdx).toLowerCase());
+    const idKey = cell(row, idIdx).toLowerCase();
+    const match = leads.get(idKey);
     const business = cell(row, businessIdx);
     items.push({
+      idKey,
+      item: {
       business,
       owner: cell(row, ownerIdx),
       channel: channel.channel,
@@ -193,9 +200,31 @@ export function extractSocialQueue(social: string[][], hvac: string[][] = [], de
       nextStep: nextStepFor(stage.stage, channel.channel, status),
       leadNiche: match?.niche ?? null,
       leadName: match?.business || business,
+      },
     });
   }
   return items;
+}
+
+export function extractSocialQueue(social: string[][], hvac: string[][] = [], dental: string[][] = []): SocialItem[] {
+  return extractSocialRecords(social, hvac, dental).map((record) => record.item);
+}
+
+export function attachOutreach(
+  leads: { idKey: string; lead: LeadDetail }[],
+  rows: { idKey: string; item: SocialItem }[],
+): Array<LeadDetail & { outreach: SocialItem[] }> {
+  const groups = new Map<string, SocialItem[]>();
+  for (const row of rows) {
+    if (!row.idKey) continue;
+    const list = groups.get(row.idKey) ?? [];
+    list.push(row.item);
+    groups.set(row.idKey, list);
+  }
+  return leads.map((record) => ({
+    ...record.lead,
+    outreach: record.idKey ? (groups.get(record.idKey) ?? []) : [],
+  }));
 }
 
 export function parseSocialQuery(input: { stage?: string; channel?: string; q?: string }): SocialQuery {

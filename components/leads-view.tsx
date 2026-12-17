@@ -1,6 +1,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { CopyButton } from "@/components/copy-button";
 import { DataError } from "@/components/report-ui";
 import { assertRequestAuth } from "@/lib/auth-request";
 import { isSheetsSource } from "@/lib/data";
@@ -27,6 +28,7 @@ import {
 } from "@/lib/data/lead-list";
 import { safeSheetError } from "@/lib/data/sheet-errors";
 import { loadLeadDirectory } from "@/lib/data/sheets";
+import { sentPhrase, socialHref, type SocialItem } from "@/lib/data/social-queue";
 import { formatNumber } from "@/lib/format";
 
 const SCORE_CLASS: Record<ScoreTone, string> = {
@@ -74,7 +76,7 @@ export async function LeadsScreen({
   if (!isSheetsSource(process.env.METRICS_SOURCE)) {
     return <SheetRequired />;
   }
-  let prepared: PreparedLeads | null = null;
+  let prepared: PreparedLeads<LeadDetail & { outreach: SocialItem[] }> | null = null;
   let message = "";
   try {
     const leads = await loadLeadDirectory(process.env);
@@ -98,7 +100,11 @@ function SheetRequired() {
   );
 }
 
-function LeadBoard({ prepared }: { prepared: PreparedLeads }) {
+function LeadBoard({
+  prepared,
+}: {
+  prepared: PreparedLeads<LeadDetail & { outreach: SocialItem[] }>;
+}) {
   const { query } = prepared;
   const noun = query.niche === "hvac" ? "HVAC leads" : query.niche === "dental" ? "dental leads" : "leads";
   const filtersActive = Boolean(query.q || query.status || query.state);
@@ -314,7 +320,7 @@ function ScoreLegend() {
   );
 }
 
-function LeadCard({ lead, asOf }: { lead: LeadDetail; asOf: Date }) {
+function LeadCard({ lead, asOf }: { lead: LeadDetail & { outreach: SocialItem[] }; asOf: Date }) {
   const score = scorePresentation(lead.score);
   const status = statusPresentation(lead.status);
   const name = lead.business || "Unnamed business";
@@ -354,6 +360,11 @@ function LeadCard({ lead, asOf }: { lead: LeadDetail; asOf: Date }) {
           <span className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${STATUS_CLASS[status.tone]}`}>
             {status.label}
           </span>
+          {lead.outreach.map((item) => (
+            <span key={`${item.channel}-${item.stage}`} className="inline-flex rounded-full bg-accent-soft px-3 py-1 text-sm font-semibold">
+              Social: {item.stageLabel}
+            </span>
+          ))}
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -387,6 +398,9 @@ function LeadCard({ lead, asOf }: { lead: LeadDetail; asOf: Date }) {
           </Detail>
           <Detail term="Best place online">{lead.socialChannel || "Not listed"}</Detail>
           <div className="sm:col-span-2">
+            <SocialOutreach lead={lead} asOf={asOf} />
+          </div>
+          <div className="sm:col-span-2">
             <SocialProfiles lead={lead} asOf={asOf} />
           </div>
           <Detail term="Last update">{lead.lastTouch || "No date yet"}</Detail>
@@ -397,6 +411,80 @@ function LeadCard({ lead, asOf }: { lead: LeadDetail; asOf: Date }) {
         </dl>
       </details>
     </article>
+  );
+}
+
+function SocialOutreach({ lead, asOf }: { lead: LeadDetail & { outreach: SocialItem[] }; asOf: Date }) {
+  return (
+    <div>
+      <p className="text-sm text-muted">Social outreach</p>
+      {lead.outreach.length === 0 ? (
+        <p className="mt-2 text-base">No social message planned yet</p>
+      ) : (
+        <div className="mt-3 space-y-4">
+          {lead.outreach.map((item, index) => (
+            <OutreachRow key={`${item.channel}-${item.stage}-${index}`} item={item} asOf={asOf} business={lead.business} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OutreachRow({ item, asOf, business }: { item: SocialItem; asOf: Date; business: string }) {
+  const sent = sentPhrase(item.sentAt, asOf);
+  return (
+    <div className="rounded-2xl border border-line p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex rounded-full bg-accent-soft px-3 py-1 text-sm font-semibold">{item.channelLabel}</span>
+        <span className="inline-flex rounded-full bg-line px-3 py-1 text-sm font-semibold">{item.stageLabel}</span>
+      </div>
+      {sent ? <p className="mt-3 text-base text-muted">{sent}</p> : null}
+      <p className="mt-2 text-base font-semibold">Next step: {item.nextStep}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {item.profileUrl ? (
+          <a
+            href={item.profileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center rounded-full bg-ink px-4 text-base font-semibold text-bg"
+          >
+            Open profile
+          </a>
+        ) : (
+          <span className="text-base text-muted">No profile link</span>
+        )}
+        {business ? (
+          <a href={socialHref({ stage: "all", channel: "all", q: business })} className="text-base font-semibold underline">
+            Open in Social Queue
+          </a>
+        ) : null}
+      </div>
+      <details className="mt-3">
+        <summary className="cursor-pointer list-none py-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
+          See messages
+        </summary>
+        <div className="mt-3 space-y-4">
+          {item.channel === "linkedin" ? (
+            <OutreachMessage label="Connection request note" text={item.connectionNote} empty="No connection note yet." />
+          ) : null}
+          <OutreachMessage label="First message" text={item.message1} empty="No first message yet." />
+          <OutreachMessage label="Follow-up message" text={item.message2} empty="No follow-up message yet." />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function OutreachMessage({ label, text, empty }: { label: string; text: string; empty: string }) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-semibold">{label}</h3>
+        {text ? <CopyButton text={text} /> : null}
+      </div>
+      <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-muted">{text || empty}</p>
+    </div>
   );
 }
 

@@ -1,8 +1,8 @@
 import { createSign } from "node:crypto";
 import { cacheLife } from "next/cache";
 import { aggregateWorkbook, gridsFromValueRanges, toSafeWorkbook, type SheetSnapshot } from "@/lib/data/sheet-aggregate";
-import { extractLeadDetails, type LeadDetail } from "@/lib/data/lead-list";
-import { extractSocialQueue, type SocialItem } from "@/lib/data/social-queue";
+import { extractLeadRecords, type LeadDetail } from "@/lib/data/lead-list";
+import { attachOutreach, extractSocialRecords, type SocialItem } from "@/lib/data/social-queue";
 import { sheetRanges } from "@/lib/data/sheet-config";
 import { assertSheetsEnv, normalizePrivateKey, readServiceAccount, safeSheetError } from "@/lib/data/sheet-errors";
 import type { Env, MetricsAdapter, RangeKey } from "@/lib/data/types";
@@ -96,16 +96,20 @@ async function fetchGrids(spreadsheetId: string): Promise<ReturnType<typeof grid
   return gridsFromValueRanges(payload.valueRanges ?? []);
 }
 
-async function readCachedSheet(
-  spreadsheetId: string,
-): Promise<{ workbook: ReturnType<typeof toSafeWorkbook>; leads: LeadDetail[]; social: SocialItem[] }> {
+async function readCachedSheet(spreadsheetId: string): Promise<{
+  workbook: ReturnType<typeof toSafeWorkbook>;
+  leads: ReturnType<typeof attachOutreach>;
+  social: SocialItem[];
+}> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
   const grids = await fetchGrids(spreadsheetId);
+  const leadRecords = extractLeadRecords(grids.hvacLeads, grids.dentalLeads);
+  const socialRecords = extractSocialRecords(grids.social, grids.hvacLeads, grids.dentalLeads);
   return {
     workbook: toSafeWorkbook(grids),
-    leads: extractLeadDetails(grids.hvacLeads, grids.dentalLeads),
-    social: extractSocialQueue(grids.social, grids.hvacLeads, grids.dentalLeads),
+    leads: attachOutreach(leadRecords, socialRecords),
+    social: socialRecords.map((record) => record.item),
   };
 }
 
@@ -129,7 +133,7 @@ export async function loadSocialQueue(env: Env): Promise<SocialItem[]> {
   }
 }
 
-export async function loadLeadDirectory(env: Env): Promise<LeadDetail[]> {
+export async function loadLeadDirectory(env: Env): Promise<Array<LeadDetail & { outreach: SocialItem[] }>> {
   const spreadsheetId = assertSheetsEnv(env);
   try {
     const cached = await readCachedSheet(spreadsheetId);

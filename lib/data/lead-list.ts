@@ -61,7 +61,7 @@ export interface StateChoice {
   count: number;
 }
 
-export interface PreparedLeads {
+export interface PreparedLeads<T extends LeadDetail = LeadDetail> {
   query: LeadQuery;
   totalAll: number;
   totalHvac: number;
@@ -70,7 +70,7 @@ export interface PreparedLeads {
   windowTotal: number;
   addedCounts: Record<AddedFilter, number>;
   asOf: string;
-  shown: LeadDetail[];
+  shown: T[];
   statuses: StatusChoice[];
   states: StateChoice[];
 }
@@ -250,8 +250,9 @@ function parseScore(value: string): number | null {
   return Number.isFinite(score) ? score : null;
 }
 
-function readGrid(values: string[][], niche: LeadNiche): LeadDetail[] {
+function readGrid(values: string[][], niche: LeadNiche): { idKey: string; lead: LeadDetail }[] {
   const headers = values[0] ?? [];
+  const idIdx = findHeader(headers, ["Lead ID"]);
   const businessIdx = findHeader(headers, ["Business name"]);
   const websiteIdx = findHeader(headers, ["Website"]);
   const cityIdx = findHeader(headers, ["City"]);
@@ -272,11 +273,13 @@ function readGrid(values: string[][], niche: LeadNiche): LeadDetail[] {
   const instagramIdx = findHeader(headers, ["Instagram account"]);
   const facebookPostIdx = findHeader(headers, ["Facebook last post"]);
   const instagramPostIdx = findHeader(headers, ["Instagram last post"]);
-  const leads: LeadDetail[] = [];
+  const leads: { idKey: string; lead: LeadDetail }[] = [];
   for (const row of values.slice(1)) {
     if (isBlank(row)) continue;
     const statusRaw = cell(row, statusIdx);
     leads.push({
+      idKey: cell(row, idIdx).toLowerCase(),
+      lead: {
       niche,
       business: cell(row, businessIdx),
       website: safeHttpUrl(cell(row, websiteIdx)) ?? "",
@@ -298,13 +301,18 @@ function readGrid(values: string[][], niche: LeadNiche): LeadDetail[] {
       instagramUrl: socialUrl("instagram", cell(row, instagramIdx)),
       facebookLastPost: parseSheetDate(cell(row, facebookPostIdx), OWNER_TIME_ZONE)?.toISOString() ?? null,
       instagramLastPost: parseSheetDate(cell(row, instagramPostIdx), OWNER_TIME_ZONE)?.toISOString() ?? null,
+      },
     });
   }
   return leads;
 }
 
-export function extractLeadDetails(hvac: string[][], dental: string[][]): LeadDetail[] {
+export function extractLeadRecords(hvac: string[][], dental: string[][]): { idKey: string; lead: LeadDetail }[] {
   return [...readGrid(hvac, "HVAC"), ...readGrid(dental, "Dental")];
+}
+
+export function extractLeadDetails(hvac: string[][], dental: string[][]): LeadDetail[] {
+  return extractLeadRecords(hvac, dental).map((record) => record.lead);
 }
 
 export function parseLeadQuery(input: {
@@ -428,7 +436,11 @@ function byName(a: LeadDetail, b: LeadDetail): number {
   return byScore(a, b);
 }
 
-export function prepareLeads(leads: LeadDetail[], query: LeadQuery, now = new Date()): PreparedLeads {
+export function prepareLeads<T extends LeadDetail>(
+  leads: T[],
+  query: LeadQuery,
+  now = new Date(),
+): PreparedLeads<T> {
   const totalHvac = leads.filter((lead) => lead.niche === "HVAC").length;
   const totalDental = leads.filter((lead) => lead.niche === "Dental").length;
   const nicheLeads = leads.filter((lead) => {
