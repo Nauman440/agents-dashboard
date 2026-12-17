@@ -484,7 +484,7 @@ export function prepareLeads(leads: LeadDetail[], query: LeadQuery, now = new Da
 }
 
 export function cacheControlFor(pathname: string): Record<string, string> | null {
-  if (pathname !== "/leads") return null;
+  if (pathname !== "/leads" && pathname !== "/social") return null;
   return {
     "Cache-Control": "private, no-store",
     "CDN-Cache-Control": "no-store",

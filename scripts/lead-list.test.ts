@@ -246,6 +246,7 @@ describe("lead list", () => {
     const headers = cacheControlFor("/leads");
     assert.equal(headers?.["Cache-Control"], "private, no-store");
     assert.equal(headers?.["CDN-Cache-Control"], "no-store");
+    assert.equal(cacheControlFor("/social")?.["Cache-Control"], "private, no-store");
     assert.equal(cacheControlFor("/"), null);
     assert.equal(cacheControlFor("/api/leads"), null);
   });

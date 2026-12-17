@@ -2,6 +2,7 @@ import { createSign } from "node:crypto";
 import { cacheLife } from "next/cache";
 import { aggregateWorkbook, gridsFromValueRanges, toSafeWorkbook, type SheetSnapshot } from "@/lib/data/sheet-aggregate";
 import { extractLeadDetails, type LeadDetail } from "@/lib/data/lead-list";
+import { extractSocialQueue, type SocialItem } from "@/lib/data/social-queue";
 import { sheetRanges } from "@/lib/data/sheet-config";
 import { assertSheetsEnv, normalizePrivateKey, readServiceAccount, safeSheetError } from "@/lib/data/sheet-errors";
 import type { Env, MetricsAdapter, RangeKey } from "@/lib/data/types";
@@ -95,13 +96,16 @@ async function fetchGrids(spreadsheetId: string): Promise<ReturnType<typeof grid
   return gridsFromValueRanges(payload.valueRanges ?? []);
 }
 
-async function readCachedSheet(spreadsheetId: string): Promise<{ workbook: ReturnType<typeof toSafeWorkbook>; leads: LeadDetail[] }> {
+async function readCachedSheet(
+  spreadsheetId: string,
+): Promise<{ workbook: ReturnType<typeof toSafeWorkbook>; leads: LeadDetail[]; social: SocialItem[] }> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
   const grids = await fetchGrids(spreadsheetId);
   return {
     workbook: toSafeWorkbook(grids),
     leads: extractLeadDetails(grids.hvacLeads, grids.dentalLeads),
+    social: extractSocialQueue(grids.social, grids.hvacLeads, grids.dentalLeads),
   };
 }
 
@@ -110,6 +114,16 @@ export async function loadSheetSnapshot(env: Env, rangeKey: RangeKey, now: Date)
   try {
     const cached = await readCachedSheet(spreadsheetId);
     return aggregateWorkbook(cached.workbook, rangeKey, now);
+  } catch (error) {
+    throw new Error(safeSheetError(error));
+  }
+}
+
+export async function loadSocialQueue(env: Env): Promise<SocialItem[]> {
+  const spreadsheetId = assertSheetsEnv(env);
+  try {
+    const cached = await readCachedSheet(spreadsheetId);
+    return cached.social;
   } catch (error) {
     throw new Error(safeSheetError(error));
   }

@@ -6,6 +6,7 @@ The views:
 
 - **Overview** — lead, teardown, outreach, and post counts, plus breakdowns the sheet can support.
 - **Leads** — every HVAC and dental business, with a type filter in the URL (`/leads?niche=hvac`).
+- **Social Queue** — Facebook and LinkedIn messages from `Social_Queue`, with the words to copy (`/social`).
 - **Agents** — Prospector, Auditor, Outreach, LinkedIn Outreach, Instagram HVAC, and Content Creator read a mapped tab. Rocket and Developer have no tab, so they show an empty state.
 - **Pipeline** — the same counts as a funnel. The Pipeline sheet itself is separate and shows “no data yet” while it is empty.
 
