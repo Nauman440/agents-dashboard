@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg: #f3eee6;
+  --sidebar: #e7e0d4;
+  --surface: #fffdf8;
+  --ink: #1c1915;
+  --muted: #5e584f;
+  --line: #e0d6c8;
+  --accent-soft: #f4e3d6;
+  --mark: #7c2d12;
+  --mark-ink: #fffaf6;
+  --good: #3f6212;
+  --bad: #9f1239;
+  --warn: #92400e;
+  --good-bg: #ecfccb;
+  --bad-bg: #ffe4e6;
+  --warn-bg: #fef3c7;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #12110e;
+  --sidebar: #1a1815;
+  --surface: #221f1b;
+  --ink: #f6f1e8;
+  --muted: #c4bbb0;
+  --line: #3a342c;
+  --accent-soft: #3a271c;
+  --mark: #e7a06a;
+  --mark-ink: #1c1915;
+  --good: #d9f99d;
+  --bad: #fecdd3;
+  --warn: #fde68a;
+  --good-bg: #1c2b12;
+  --bad-bg: #4c121c;
+  --warn-bg: #3b2a0c;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent-soft: var(--accent-soft);
+  --color-mark: var(--mark);
+  --color-mark-ink: var(--mark-ink);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-warn: var(--warn);
+  --color-good-bg: var(--good-bg);
+  --color-bad-bg: var(--bad-bg);
+  --color-warn-bg: var(--warn-bg);
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex), ui-monospace, monospace;
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+::selection {
+  background: #f0c7b0;
+  color: #1c1915;
+}
+
+.dark ::selection {
+  background: #7c3f22;
+  color: #fff8f3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

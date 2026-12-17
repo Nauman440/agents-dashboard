@@ -1,0 +1,36 @@
+{
+  "runs": [
+    {
+      "id": "example-prospector-1",
+      "agentId": "prospector",
+      "startedAt": "2026-12-16T14:20:00Z",
+      "durationSec": 540,
+      "status": "success",
+      "title": "6 HVAC leads · Dallas",
+      "detail": "Wrote 6 HVAC leads to the tracker.",
+      "vertical": "hvac",
+      "metrics": {
+        "leadsFound": 6,
+        "leadsScored": 5,
+        "mobileChecked": 4,
+        "socialProfiles": 3,
+        "productFit": 2
+      }
+    }
+  ],
+  "leads": [
+    {
+      "date": "2026-12-16",
+      "business": "Summit Air Comfort",
+      "vertical": "hvac",
+      "score": 8,
+      "mobile": "yes",
+      "social": "https://instagram.com/summitair",
+      "productFit": "high",
+      "teardown": "yes",
+      "email": "yes",
+      "reply": "yes",
+      "meeting": "no"
+    }
+  ]
+}
