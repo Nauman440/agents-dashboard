@@ -21,7 +21,7 @@ export const POST_SERIES: ChartSeries[] = [
 ];
 
 export const ACTIVITY_SERIES: ChartSeries[] = [
-  { key: "touches", label: "Last touch", color: "#c4552a", defaultOn: true },
+  { key: "touches", label: "Date added", color: "#c4552a", defaultOn: true },
 ];
 
 export const SENT_SERIES: ChartSeries[] = [

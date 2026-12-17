@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { parseSheetDate } from "@/lib/data/sheet-aggregate";
 import { LEAD_HEADERS } from "@/lib/data/sheet-config";
+import { OWNER_TIME_ZONE } from "@/lib/time";
 import {
+  addedPhrase,
   cacheControlFor,
   displayDomain,
   emailHref,
+  emptyAddedMessage,
   extractLeadDetails,
   formatLocation,
+  lastPostPhrase,
   leadHref,
   parseLeadQuery,
   phoneHref,
   prepareLeads,
   safeHttpUrl,
   scorePresentation,
+  socialUrl,
   statusPresentation,
 } from "@/lib/data/lead-list";
 
@@ -165,6 +171,75 @@ describe("lead list", () => {
       ["Fixture Air", "Fixture Heat Co"],
     );
     assert.equal(leadHref(texas.query), "/leads?sort=name&state=TX");
+  });
+
+  it("filters Date added in Pakistan time and does not use Last touch", () => {
+    const now = new Date("2026-12-16T19:30:00.000Z");
+    assert.equal(parseSheetDate("17 Dec 2026", OWNER_TIME_ZONE)?.toISOString(), parseSheetDate("2026-12-17", OWNER_TIME_ZONE)?.toISOString());
+    assert.equal(parseSheetDate("12/17/2026", OWNER_TIME_ZONE)?.toISOString(), parseSheetDate("2026-12-17", OWNER_TIME_ZONE)?.toISOString());
+    const serial = (Date.UTC(2026, 11, 17) - Date.UTC(1899, 11, 30)) / 86400000;
+    const fromSerial = parseSheetDate(String(serial), OWNER_TIME_ZONE);
+    assert.equal(fromSerial?.toISOString(), parseSheetDate("2026-12-17 00:00", OWNER_TIME_ZONE)?.toISOString());
+
+    const headers = [...LEAD_HEADERS];
+    const rows = extractLeadDetails(
+      [
+        headers,
+        lead({
+          "Business name": "Just after midnight",
+          "Date added": "2026-12-16T19:10:00.000Z",
+          "Last touch": "called yesterday",
+        }),
+        lead({
+          "Business name": "Still yesterday",
+          "Date added": "2026-12-16 23:30",
+          "Last touch": "2026-12-17",
+        }),
+        lead({ "Business name": "No date yet", "Last touch": "left a note" }),
+      ],
+      [headers],
+    );
+    const today = prepareLeads(rows, parseLeadQuery({ added: "today" }), now);
+    assert.deepEqual(today.shown.map((item) => item.business), ["Just after midnight"]);
+    assert.equal(today.addedCounts.all, 3);
+    assert.equal(today.addedCounts.today, 1);
+    assert.equal(today.addedCounts.yesterday, 1);
+    assert.equal(addedPhrase(rows[2]?.addedAt ?? null, now), "Added before date tracking");
+    assert.equal(addedPhrase(rows[0]?.addedAt ?? null, now), "Added today");
+    assert.match(emptyAddedMessage("today", now), /No leads added today yet/);
+    assert.match(emptyAddedMessage("today", now), /17 Dec/);
+    const week = prepareLeads(rows, parseLeadQuery({ added: "7d" }), now);
+    assert.equal(week.shown.length, 2);
+    assert.equal(leadHref(today.query), "/leads?added=today");
+  });
+
+  it("maps social profiles without touching the website", () => {
+    const now = new Date("2026-12-17T12:00:00.000Z");
+    const headers = [...LEAD_HEADERS];
+    const [found] = extractLeadDetails(
+      [
+        headers,
+        lead({
+          "Business name": "Social Co",
+          Website: "https://www.aplusac.com/",
+          "LinkedIn URL": "https://www.linkedin.com/in/social-co",
+          "Facebook page": "socialco",
+          "Instagram account": "@social.co",
+          "Facebook last post": "2026-12-01",
+          "Instagram last post": "none",
+          "Best social channel": "Instagram",
+        }),
+      ],
+      [headers],
+    );
+    assert.equal(found?.website, "https://www.aplusac.com/");
+    assert.equal(found?.linkedinUrl, "https://www.linkedin.com/in/social-co");
+    assert.equal(found?.facebookUrl, "https://facebook.com/socialco");
+    assert.equal(found?.instagramUrl, "https://instagram.com/social.co");
+    assert.equal(socialUrl("facebook", "not found"), null);
+    assert.equal(socialUrl("instagram", "n/a"), null);
+    assert.equal(lastPostPhrase(found?.facebookLastPost ?? null, now), "Last post: 2 weeks ago");
+    assert.equal(lastPostPhrase(found?.instagramLastPost ?? null, now), null);
   });
 
   it("marks only the leads page as private", () => {

@@ -14,6 +14,7 @@ export default function Page({
     q?: string | string[];
     status?: string | string[];
     state?: string | string[];
+    added?: string | string[];
   }>;
 }) {
   return (

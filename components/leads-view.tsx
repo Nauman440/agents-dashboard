@@ -6,9 +6,13 @@ import { assertRequestAuth } from "@/lib/auth-request";
 import { isSheetsSource } from "@/lib/data";
 import {
   FIT_HELP,
+  addedPhrase,
+  bestNetwork,
   displayDomain,
   emailHref,
+  emptyAddedMessage,
   formatLocation,
+  lastPostPhrase,
   leadHref,
   parseLeadQuery,
   phoneHref,
@@ -17,6 +21,7 @@ import {
   statusPresentation,
   type LeadDetail,
   type PreparedLeads,
+  type SocialNetwork,
   type ScoreTone,
   type StatusTone,
 } from "@/lib/data/lead-list";
@@ -46,7 +51,14 @@ function first(value: string | string[] | undefined): string | undefined {
 export async function LeadsScreen({
   searchParams,
 }: {
-  searchParams: Promise<{ niche?: string | string[]; sort?: string | string[]; q?: string | string[]; status?: string | string[]; state?: string | string[] }>;
+  searchParams: Promise<{
+    niche?: string | string[];
+    sort?: string | string[];
+    q?: string | string[];
+    status?: string | string[];
+    state?: string | string[];
+    added?: string | string[];
+  }>;
 }) {
   await connection();
   await assertRequestAuth();
@@ -57,6 +69,7 @@ export async function LeadsScreen({
     q: first(params.q),
     status: first(params.status),
     state: first(params.state),
+    added: first(params.added),
   });
   if (!isSheetsSource(process.env.METRICS_SOURCE)) {
     return <SheetRequired />;
@@ -89,6 +102,7 @@ function LeadBoard({ prepared }: { prepared: PreparedLeads }) {
   const { query } = prepared;
   const noun = query.niche === "hvac" ? "HVAC leads" : query.niche === "dental" ? "dental leads" : "leads";
   const filtersActive = Boolean(query.q || query.status || query.state);
+  const asOf = new Date(prepared.asOf);
   return (
     <div className="space-y-6">
       <header className="max-w-3xl">
@@ -104,9 +118,30 @@ function LeadBoard({ prepared }: { prepared: PreparedLeads }) {
         <NicheButton href={leadHref(query, { niche: "dental" })} active={query.niche === "dental"} label="Dental" detail="Dental offices" count={prepared.totalDental} />
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" role="navigation" aria-label="When the lead was added">
+        {(
+          [
+            ["all", "All time"],
+            ["today", "Today"],
+            ["yesterday", "Yesterday"],
+            ["7d", "Last 7 days"],
+            ["30d", "Last 30 days"],
+          ] as const
+        ).map(([key, label]) => (
+          <NicheButton
+            key={key}
+            href={leadHref(query, { added: key })}
+            active={query.added === key}
+            label={label}
+            count={prepared.addedCounts[key]}
+          />
+        ))}
+      </div>
+
       <form action="/leads" method="get" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-end">
         {query.niche !== "all" ? <input type="hidden" name="niche" value={query.niche} /> : null}
         {query.sort !== "score" ? <input type="hidden" name="sort" value={query.sort} /> : null}
+        {query.added !== "all" ? <input type="hidden" name="added" value={query.added} /> : null}
         {query.status ? <input type="hidden" name="status" value={query.status} /> : null}
         {query.state ? <input type="hidden" name="state" value={query.state} /> : null}
         <label className="block flex-1 text-base font-medium">
@@ -161,7 +196,7 @@ function LeadBoard({ prepared }: { prepared: PreparedLeads }) {
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-base text-ink">
-          Showing {formatNumber(prepared.shown.length)} of {formatNumber(prepared.nicheTotal)} {noun}
+          Showing {formatNumber(prepared.shown.length)} of {formatNumber(prepared.windowTotal)} {noun}
         </p>
         {filtersActive ? (
           <a href={leadHref(query, { q: "", status: "", state: "" })} className="text-base font-medium underline">
@@ -176,12 +211,19 @@ function LeadBoard({ prepared }: { prepared: PreparedLeads }) {
         <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">
           {prepared.totalAll === 0 ? "No leads yet." : `No ${noun} yet.`}
         </p>
+      ) : prepared.windowTotal === 0 && query.added !== "all" ? (
+        <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">
+          {emptyAddedMessage(query.added, asOf)}{" "}
+          <a href={leadHref(query, { added: "all" })} className="font-semibold underline">
+            All time
+          </a>
+        </p>
       ) : prepared.shown.length === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">No leads match your search.</p>
       ) : (
         <div className="space-y-4">
           {prepared.shown.map((lead, index) => (
-            <LeadCard key={`${lead.niche}-${lead.business}-${lead.city}-${index}`} lead={lead} />
+            <LeadCard key={`${lead.niche}-${lead.business}-${lead.city}-${index}`} lead={lead} asOf={asOf} />
           ))}
         </div>
       )}
@@ -272,7 +314,7 @@ function ScoreLegend() {
   );
 }
 
-function LeadCard({ lead }: { lead: LeadDetail }) {
+function LeadCard({ lead, asOf }: { lead: LeadDetail; asOf: Date }) {
   const score = scorePresentation(lead.score);
   const status = statusPresentation(lead.status);
   const name = lead.business || "Unnamed business";
@@ -299,6 +341,9 @@ function LeadCard({ lead }: { lead: LeadDetail }) {
             <span className="font-semibold text-ink">{lead.niche}</span>
             <span aria-hidden> · </span>
             {formatLocation(lead.city, lead.state)}
+          </p>
+          <p className={lead.addedAt ? "mt-2 text-base text-muted" : "mt-2 text-sm text-muted"}>
+            {addedPhrase(lead.addedAt, asOf)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -341,6 +386,9 @@ function LeadCard({ lead }: { lead: LeadDetail }) {
             )}
           </Detail>
           <Detail term="Best place online">{lead.socialChannel || "Not listed"}</Detail>
+          <div className="sm:col-span-2">
+            <SocialProfiles lead={lead} asOf={asOf} />
+          </div>
           <Detail term="Last update">{lead.lastTouch || "No date yet"}</Detail>
           <Detail term="Next step">{lead.nextStep || "No next step yet"}</Detail>
           <Detail term="Email check">{lead.emailVerified ? "Email checked" : "Email not checked yet"}</Detail>
@@ -349,6 +397,70 @@ function LeadCard({ lead }: { lead: LeadDetail }) {
         </dl>
       </details>
     </article>
+  );
+}
+
+function SocialProfiles({ lead, asOf }: { lead: LeadDetail; asOf: Date }) {
+  const best = bestNetwork(lead.socialChannel);
+  const profiles: { network: SocialNetwork; url: string | null; lastPost: string | null }[] = [
+    { network: "linkedin", url: lead.linkedinUrl, lastPost: null },
+    { network: "facebook", url: lead.facebookUrl, lastPost: lastPostPhrase(lead.facebookLastPost, asOf) },
+    { network: "instagram", url: lead.instagramUrl, lastPost: lastPostPhrase(lead.instagramLastPost, asOf) },
+  ];
+  return (
+    <div>
+      <p className="text-sm text-muted">Social profiles</p>
+      <ul className="mt-2 flex flex-wrap gap-4">
+        {profiles.map((profile) => (
+          <li key={profile.network} className="flex max-w-full flex-col gap-1">
+            {profile.url ? (
+              <a
+                href={profile.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark ${
+                  best === profile.network ? "bg-accent-soft text-ink ring-2 ring-mark" : "bg-ink text-bg"
+                }`}
+              >
+                <SocialIcon network={profile.network} />
+                {profile.network === "linkedin" ? "LinkedIn" : profile.network === "facebook" ? "Facebook" : "Instagram"}
+              </a>
+            ) : (
+              <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-base text-muted">
+                <SocialIcon network={profile.network} />
+                Not found
+              </span>
+            )}
+            {best === profile.network ? <span className="text-sm font-semibold">Best way to reach</span> : null}
+            {profile.lastPost ? <span className="text-sm text-muted">{profile.lastPost}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SocialIcon({ network }: { network: SocialNetwork }) {
+  if (network === "linkedin") {
+    return (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden fill="currentColor">
+        <path d="M4.7 3.4A2.2 2.2 0 1 0 4.7 7.8 2.2 2.2 0 0 0 4.7 3.4zM3 9h3.4v12H3zM10 9h3.3v1.6h.1c.5-.9 1.6-1.8 3.3-1.8 3.5 0 4.2 2.3 4.2 5.3V21H17.5v-5.3c0-1.3 0-2.9-1.8-2.9s-2.1 1.4-2.1 2.8V21H10z" />
+      </svg>
+    );
+  }
+  if (network === "facebook") {
+    return (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden fill="currentColor">
+        <path d="M14.5 8.5V6.8c0-.7.5-1 1.2-1H17V3h-2.2C12.2 3 11 4.4 11 6.6v1.9H9V11h2v10h3.5V11h2.3l.4-2.5h-2.7z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="4" y="4" width="16" height="16" rx="5" />
+      <circle cx="12" cy="12" r="3.5" />
+      <circle cx="17.2" cy="6.8" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
   );
 }
 

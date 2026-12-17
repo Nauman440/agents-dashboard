@@ -1,4 +1,5 @@
 import {
+  DATE_ADDED_ALIASES,
   FIT_LABELS,
   NO_DATE_COLUMN_NOTE,
   SCORE_BANDS,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/data/sheet-config";
 import { bucketsFor, inWindow, resolveRange } from "@/lib/data/range";
 import type { DataSourceInfo, RangeKey } from "@/lib/data/types";
-import { zonedDateTime } from "@/lib/time";
+import { OWNER_TIME_ZONE, REPORT_TIME_ZONE, zonedDateTime } from "@/lib/time";
 
 export interface SheetGrids {
   hvacLeads: string[][];
@@ -168,7 +169,7 @@ interface SafeLead {
   fit: FitLabel;
   state: string;
   teardownReady: boolean;
-  lastTouch: string | null;
+  addedAt: string | null;
   socialChannel: string;
   socialHidden: boolean;
   runsAds: YesNo;
@@ -230,42 +231,58 @@ const MONTHS: Record<string, number> = {
   dec: 12,
 };
 
-export function parseSheetDate(value: string): Date | null {
+export function parseSheetDate(value: string, timeZone = REPORT_TIME_ZONE): Date | null {
   const raw = value.trim();
   if (!raw) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const [year, month, day] = raw.split("-").map(Number);
-    return zonedDateTime(year, month, day, 12, 0);
+  const at = (year: number, month: number, day: number, hour = 12, minute = 0): Date | null => {
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    return zonedDateTime(year, month, day, hour, minute, timeZone);
+  };
+  const dated = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (dated && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw)) {
+    return at(
+      Number(dated[1]),
+      Number(dated[2]),
+      Number(dated[3]),
+      dated[4] ? Number(dated[4]) : 12,
+      dated[5] ? Number(dated[5]) : 0,
+    );
   }
-  const slash = raw.match(
-    /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i,
-  );
+  const slash = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i);
   if (slash) {
-    const month = Number(slash[1]);
-    const day = Number(slash[2]);
+    let month = Number(slash[1]);
+    let day = Number(slash[2]);
+    if (month > 12 && day <= 12) [month, day] = [day, month];
     const year = Number(slash[3]);
-    if (!slash[4]) return zonedDateTime(year, month, day, 12, 0);
+    if (!slash[4]) return at(year, month, day);
     let hour = Number(slash[4]);
     const minute = Number(slash[5]);
     const ampm = slash[7]?.toUpperCase();
     if (ampm === "PM" && hour < 12) hour += 12;
     if (ampm === "AM" && hour === 12) hour = 0;
-    return zonedDateTime(year, month, day, hour, minute);
+    return at(year, month, day, hour, minute);
+  }
+  const dayMonth = raw.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+  if (dayMonth) {
+    const month = MONTHS[dayMonth[2].slice(0, 3).toLowerCase()];
+    if (!month) return null;
+    return at(Number(dayMonth[3]), month, Number(dayMonth[1]));
   }
   const named = raw.match(/^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/);
   if (named) {
     const month = MONTHS[named[1].slice(0, 3).toLowerCase()];
     if (!month) return null;
-    return zonedDateTime(Number(named[3]), month, Number(named[2]), 12, 0);
+    return at(Number(named[3]), month, Number(named[2]));
   }
-  if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+  if (/^\d{4}-\d{2}-\d{2}T/.test(raw) || /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw)) {
     const parsed = new Date(raw);
     if (!Number.isNaN(parsed.getTime())) return parsed;
   }
   if (/^\d+(\.\d+)?$/.test(raw)) {
     const serial = Number(raw);
     if (serial > 20000 && serial < 80000) {
-      return new Date(Date.UTC(1899, 11, 30) + Math.round(serial * 86400000));
+      const utc = new Date(Date.UTC(1899, 11, 30) + Math.round(serial * 86400) * 1000);
+      return at(utc.getUTCFullYear(), utc.getUTCMonth() + 1, utc.getUTCDate(), utc.getUTCHours(), utc.getUTCMinutes());
     }
   }
   return null;
@@ -383,13 +400,19 @@ function emptyDate(): DateScope {
   return { dated: false, note: NO_DATE_COLUMN_NOTE, blank: 0, inRange: 0, previous: null, trend: null };
 }
 
-function dateScope(dates: (string | null)[], columnPresent: boolean, rangeKey: RangeKey, now: Date): DateScope {
+function dateScope(
+  dates: (string | null)[],
+  columnPresent: boolean,
+  rangeKey: RangeKey,
+  now: Date,
+  timeZone = REPORT_TIME_ZONE,
+): DateScope {
   const parsed = dates.filter((value): value is string => Boolean(value));
   if (!columnPresent || parsed.length === 0) {
     return { ...emptyDate(), blank: dates.length };
   }
-  const range = resolveRange(rangeKey, now);
-  const buckets = bucketsFor(range, now);
+  const range = resolveRange(rangeKey, now, timeZone);
+  const buckets = bucketsFor(range, now, timeZone);
   const inBucket = (iso: string, index: number) =>
     inWindow(iso, buckets[index].start, buckets[index].end, index === buckets.length - 1);
   return {
@@ -412,7 +435,7 @@ function parseLeadGrid(values: string[][], niche: "HVAC" | "Dental"): SafeLead[]
   const fitIdx = findHeader(headers, ["Fit"]);
   const stateIdx = findHeader(headers, ["State"]);
   const teardownIdx = findHeader(headers, ["Teardown link"]);
-  const touchIdx = findHeader(headers, ["Last touch"]);
+  const addedIdx = findHeader(headers, DATE_ADDED_ALIASES);
   const socialIdx = findHeader(headers, ["Best social channel"]);
   const adsIdx = findHeader(headers, ["Runs ads"]);
   const visibilityIdx = findHeader(headers, ["Visibility score"]);
@@ -432,7 +455,7 @@ function parseLeadGrid(values: string[][], niche: "HVAC" | "Dental"): SafeLead[]
       fit: normalizeFit(cell(row, fitIdx)),
       state: normalizeState(cell(row, stateIdx)),
       teardownReady: link !== "" || statusText.toLowerCase().startsWith("teardown ready"),
-      lastTouch: parseSheetDate(cell(row, touchIdx))?.toISOString() ?? null,
+      addedAt: parseSheetDate(cell(row, addedIdx), OWNER_TIME_ZONE)?.toISOString() ?? null,
       socialChannel: social.hidden ? "" : social.label,
       socialHidden: social.hidden,
       runsAds: classifyYesNo(cell(row, adsIdx)),
@@ -553,10 +576,11 @@ export function aggregateWorkbook(workbook: SafeWorkbook, rangeKey: RangeKey, no
   const range = resolveRange(rangeKey, now);
   const leads = workbook.leads;
   const leadActivity = dateScope(
-    leads.map((lead) => lead.lastTouch),
-    true,
+    leads.map((lead) => lead.addedAt),
+    leads.some((lead) => lead.addedAt !== null),
     rangeKey,
     now,
+    OWNER_TIME_ZONE,
   );
 
   const byNiche = (["HVAC", "Dental"] as const).map((niche) => ({

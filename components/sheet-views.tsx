@@ -69,7 +69,7 @@ function LeadInventory({ snapshot }: { snapshot: SheetSnapshot }) {
       {leads.activity.dated ? (
         <p className="text-sm text-muted">
           These counts are the full sheet.
-          {leads.activity.blank > 0 ? ` ${formatNumber(leads.activity.blank)} leads have no Last touch.` : ""}
+          {leads.activity.blank > 0 ? ` ${formatNumber(leads.activity.blank)} leads have no date added.` : ""}
         </p>
       ) : (
         <DateFilter scope={leads.activity} rangeLabel={snapshot.range.label} />
@@ -142,21 +142,21 @@ function ActivityTrend({ snapshot }: { snapshot: SheetSnapshot }) {
   const activity = snapshot.leads.activity;
   if (!activity.dated || !activity.trend) {
     return (
-      <Panel title="Last touch">
+      <Panel title="Date added">
         <DateFilter scope={activity} rangeLabel={snapshot.range.label} />
       </Panel>
     );
   }
   return (
-    <Panel title="Last touch" aside={snapshot.range.label}>
+    <Panel title="Date added" aside={snapshot.range.label}>
       <p className="mb-4 text-sm text-muted">
-        {formatNumber(activity.inRange)} leads touched in this range.
-        {activity.blank > 0 ? ` ${formatNumber(activity.blank)} have no Last touch, so they are left out.` : ""}
+        {formatNumber(activity.inRange)} leads added in this range, using Pakistan time.
+        {activity.blank > 0 ? ` ${formatNumber(activity.blank)} have no date added, so they are left out.` : ""}
       </p>
       <TrendChart
         points={points(activity.trend, "touches")}
         series={ACTIVITY_SERIES}
-        caption={`Leads with a Last touch in ${snapshot.range.label.toLowerCase()}.`}
+        caption={`Leads with a Date added in ${snapshot.range.label.toLowerCase()}.`}
       />
     </Panel>
   );

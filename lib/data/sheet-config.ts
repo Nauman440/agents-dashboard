@@ -77,7 +77,10 @@ export const LEAD_HEADERS = [
   "Locations source",
   "Visibility score",
   "Email verified",
+  "Date added",
 ] as const;
+
+export const DATE_ADDED_ALIASES = ["Date added", "date added", "added", "created", "date created", "date found"] as const;
 
 export const LEAD_READ = [
   "State",
@@ -85,11 +88,11 @@ export const LEAD_READ = [
   "Score",
   "Teardown link",
   "Status",
-  "Last touch",
   "Best social channel",
   "Fit",
   "Visibility score",
   "Email verified",
+  "Date added",
 ] as const;
 
 export const EMAIL_HEADERS = [

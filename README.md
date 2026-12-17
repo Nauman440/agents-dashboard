@@ -83,7 +83,7 @@ Header matching lives in `lib/data/sheet-config.ts`. It is case-insensitive and 
 | `Content_Queue` | Content Creator | Posts, trended by `Date`, split by `Platform`, `Account`, and `Post type`. |
 | `Clients`, `Website_Track`, `Pipeline` | Shown on Overview and Pipeline | `no data yet` while there are no data rows. A later row is counted only. Its cells are not shown. |
 
-`Last touch` is the only lead date. When at least one lead has one, the activity trend uses it and the range filter. Leads with a blank Last touch stay in the inventory counts and out of the trend. When every Last touch is blank, lead widgets disable the date filter and show “no date column in sheet yet”. Email queue always shows that note. Content and social keep their trends.
+`Date added` is the lead date, read in Asia/Karachi. Last touch is a note and is not a date. When at least one lead has a Date added, the overview trend uses it. Leads without one stay in the inventory and out of the trend. When every Date added cell is blank, lead widgets show “no date column in sheet yet”. The Leads page can also filter by Today, Yesterday, Last 7 days, Last 30 days, or All time (`?added=`). Email queue always shows the no-date note. Content and social keep their own dates.
 
 A teardown is ready when `Teardown link` is non-empty or `Status` is `Teardown ready`. The link itself is not stored.
 

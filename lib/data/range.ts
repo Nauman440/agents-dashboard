@@ -1,6 +1,7 @@
 import type { RangeKey } from "@/lib/data/types";
 import { formatSpan } from "@/lib/format";
 import {
+  REPORT_TIME_ZONE,
   addZonedDays,
   formatHourLabel,
   monthShort,
@@ -28,10 +29,10 @@ export function parseRangeKey(value: string | string[] | undefined): RangeKey {
   return "7d";
 }
 
-export function resolveRange(key: RangeKey, now: Date): ResolvedRange {
-  const todayStart = startOfZonedDay(now);
+export function resolveRange(key: RangeKey, now: Date, timeZone = REPORT_TIME_ZONE): ResolvedRange {
+  const todayStart = startOfZonedDay(now, timeZone);
   if (key === "today") {
-    const yesterdayStart = addZonedDays(todayStart, -1);
+    const yesterdayStart = addZonedDays(todayStart, -1, timeZone);
     const elapsed = Math.max(0, now.getTime() - todayStart.getTime());
     return {
       key,
@@ -47,8 +48,8 @@ export function resolveRange(key: RangeKey, now: Date): ResolvedRange {
   }
 
   const days = key === "7d" ? 7 : 30;
-  const start = sameClockDaysAgo(now, days);
-  const previousStart = sameClockDaysAgo(now, days * 2);
+  const start = sameClockDaysAgo(now, days, timeZone);
+  const previousStart = sameClockDaysAgo(now, days * 2, timeZone);
   return {
     key,
     label: key === "7d" ? "Last 7 days" : "Last 30 days",
@@ -69,16 +70,16 @@ export interface Bucket {
   iso: string;
 }
 
-export function bucketsFor(range: ResolvedRange, now: Date): Bucket[] {
+export function bucketsFor(range: ResolvedRange, now: Date, timeZone = REPORT_TIME_ZONE): Bucket[] {
   if (range.key === "today") {
-    const parts = zonedParts(now);
+    const parts = zonedParts(now, timeZone);
     const buckets: Bucket[] = [];
     for (let hour = 0; hour <= parts.hour; hour += 1) {
-      const start = zonedDateTime(parts.year, parts.month, parts.day, hour, 0);
+      const start = zonedDateTime(parts.year, parts.month, parts.day, hour, 0, timeZone);
       const end =
         hour === parts.hour
           ? new Date(now.getTime() + 1)
-          : zonedDateTime(parts.year, parts.month, parts.day, hour + 1, 0);
+          : zonedDateTime(parts.year, parts.month, parts.day, hour + 1, 0, timeZone);
       buckets.push({
         start,
         end,
@@ -90,14 +91,14 @@ export function bucketsFor(range: ResolvedRange, now: Date): Bucket[] {
   }
 
   const buckets: Bucket[] = [];
-  let cursor = startOfZonedDay(range.start);
-  const last = startOfZonedDay(now);
+  let cursor = startOfZonedDay(range.start, timeZone);
+  const last = startOfZonedDay(now, timeZone);
   if (cursor < range.start) {
     // The first calendar day begins at the window start, not midnight.
   }
   while (cursor.getTime() <= last.getTime()) {
-    const next = addZonedDays(cursor, 1);
-    const parts = zonedParts(cursor);
+    const next = addZonedDays(cursor, 1, timeZone);
+    const parts = zonedParts(cursor, timeZone);
     const start = cursor.getTime() < range.start.getTime() ? range.start : cursor;
     const end = next.getTime() > now.getTime() ? new Date(now.getTime() + 1) : next;
     buckets.push({

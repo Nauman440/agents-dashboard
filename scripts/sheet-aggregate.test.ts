@@ -86,7 +86,8 @@ function fixture(): SheetGrids {
         "Teardown link": "https://docs.example/tear/secret-teardown",
         "First line": "secret opener",
         Status: "Teardown ready",
-        "Last touch": "12/16/2026",
+        "Last touch": "called them",
+        "Date added": "12/16/2026",
         "Next step": "secret next",
         Rep: "Secret Rep",
         "LinkedIn URL": "https://linkedin.example/in/secret",
@@ -106,7 +107,7 @@ function fixture(): SheetGrids {
         "Runs ads": "YES",
         Score: "6",
         Status: "Teardown ready",
-        "Last touch": "12/01/2026",
+        "Last touch": "left a note",
         Fit: "tool",
         "Best social channel": "LinkedIn",
         "Visibility score": "4",
@@ -292,7 +293,7 @@ describe("sheet aggregates", () => {
     assert.equal(snapshot.leads.byStatus.some((item) => item.label === "leak@example.com"), false);
     assert.equal(snapshot.leads.activity.dated, true);
     assert.equal(snapshot.leads.activity.inRange, 1);
-    assert.equal(snapshot.leads.activity.blank, 2);
+    assert.equal(snapshot.leads.activity.blank, 3);
     assert.ok(snapshot.leads.activity.trend && snapshot.leads.activity.trend.some((point) => point.value > 0));
 
     assert.equal(snapshot.email.drafted, 2);
@@ -329,9 +330,9 @@ describe("sheet aggregates", () => {
     assert.equal(snapshot.totals.replies.tracked, false);
   });
 
-  it("shows the no-date note when Last touch is blank", () => {
+  it("ignores Last touch when Date added is empty", () => {
     const grids = fixture();
-    grids.hvacLeads = [[...LEAD_HEADERS], lead({ Score: "9", "Runs ads": "No", "Platform evidence (fetched 15 Dec 2026)": "https://evidence.example/secret" })];
+    grids.hvacLeads = [[...LEAD_HEADERS], lead({ Score: "9", "Runs ads": "No", "Last touch": "called them", "Platform evidence (fetched 15 Dec 2026)": "https://evidence.example/secret" })];
     grids.dentalLeads = [[...LEAD_HEADERS]];
     const snapshot = aggregateGrids(grids, "7d", NOW);
     assert.equal(snapshot.leads.total, 1);

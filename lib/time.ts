@@ -1,4 +1,5 @@
 export const REPORT_TIME_ZONE = "America/Chicago";
+export const OWNER_TIME_ZONE = "Asia/Karachi";
 
 export interface ZonedParts {
   year: number;
