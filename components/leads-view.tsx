@@ -1,0 +1,368 @@
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import type { ReactNode } from "react";
+import { DataError } from "@/components/report-ui";
+import { assertRequestAuth } from "@/lib/auth-request";
+import { isSheetsSource } from "@/lib/data";
+import {
+  FIT_HELP,
+  emailHref,
+  formatLocation,
+  leadHref,
+  parseLeadQuery,
+  phoneHref,
+  prepareLeads,
+  scorePresentation,
+  statusPresentation,
+  type LeadDetail,
+  type PreparedLeads,
+  type ScoreTone,
+  type StatusTone,
+} from "@/lib/data/lead-list";
+import { safeSheetError } from "@/lib/data/sheet-errors";
+import { loadLeadDirectory } from "@/lib/data/sheets";
+import { formatNumber } from "@/lib/format";
+
+const SCORE_CLASS: Record<ScoreTone, string> = {
+  strong: "bg-good-bg text-good",
+  good: "bg-accent-soft text-ink",
+  okay: "bg-warn-bg text-warn",
+  weak: "bg-bad-bg text-bad",
+  none: "bg-line text-muted",
+};
+
+const STATUS_CLASS: Record<StatusTone, string> = {
+  good: "bg-good-bg text-good",
+  warn: "bg-warn-bg text-warn",
+  bad: "bg-bad-bg text-bad",
+  neutral: "bg-line text-ink",
+};
+
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export async function LeadsScreen({
+  searchParams,
+}: {
+  searchParams: Promise<{ niche?: string | string[]; sort?: string | string[]; q?: string | string[]; status?: string | string[]; state?: string | string[] }>;
+}) {
+  await connection();
+  await assertRequestAuth();
+  const params = await searchParams;
+  const query = parseLeadQuery({
+    niche: first(params.niche),
+    sort: first(params.sort),
+    q: first(params.q),
+    status: first(params.status),
+    state: first(params.state),
+  });
+  if (!isSheetsSource(process.env.METRICS_SOURCE)) {
+    return <SheetRequired />;
+  }
+  let prepared: PreparedLeads | null = null;
+  let message = "";
+  try {
+    const leads = await loadLeadDirectory(process.env);
+    prepared = prepareLeads(leads, query);
+  } catch (error) {
+    unstable_rethrow(error);
+    message = safeSheetError(error);
+  }
+  if (!prepared) return <DataError message={message} live />;
+  return <LeadBoard prepared={prepared} />;
+}
+
+function SheetRequired() {
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
+      <h1 className="font-display text-4xl tracking-tight sm:text-5xl">Leads</h1>
+      <p className="mt-4 max-w-2xl text-base leading-7 text-muted">
+        This page lists each business from the live Google Sheet. It stays empty while the dashboard is showing sample numbers.
+      </p>
+    </section>
+  );
+}
+
+function LeadBoard({ prepared }: { prepared: PreparedLeads }) {
+  const { query } = prepared;
+  const noun = query.niche === "hvac" ? "HVAC leads" : query.niche === "dental" ? "dental leads" : "leads";
+  const filtersActive = Boolean(query.q || query.status || query.state);
+  return (
+    <div className="space-y-6">
+      <header className="max-w-3xl">
+        <h1 className="font-display text-4xl tracking-tight sm:text-5xl">Leads</h1>
+        <p className="mt-3 text-base leading-7 text-muted sm:text-lg">
+          These are the heating and cooling companies and dental offices the prospector found. Pick a type, then open a business for the website report, the offer, and the latest update.
+        </p>
+      </header>
+
+      <div className="grid gap-3 sm:grid-cols-3" role="navigation" aria-label="Business type">
+        <NicheButton href={leadHref(query, { niche: "all" })} active={query.niche === "all"} label="All leads" count={prepared.totalAll} />
+        <NicheButton href={leadHref(query, { niche: "hvac" })} active={query.niche === "hvac"} label="HVAC" detail="Heating and cooling" count={prepared.totalHvac} />
+        <NicheButton href={leadHref(query, { niche: "dental" })} active={query.niche === "dental"} label="Dental" detail="Dental offices" count={prepared.totalDental} />
+      </div>
+
+      <form action="/leads" method="get" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-end">
+        {query.niche !== "all" ? <input type="hidden" name="niche" value={query.niche} /> : null}
+        {query.sort !== "score" ? <input type="hidden" name="sort" value={query.sort} /> : null}
+        {query.status ? <input type="hidden" name="status" value={query.status} /> : null}
+        {query.state ? <input type="hidden" name="state" value={query.state} /> : null}
+        <label className="block flex-1 text-base font-medium">
+          Search by business or city
+          <input
+            name="q"
+            defaultValue={query.q}
+            className="mt-2 w-full rounded-xl border border-line bg-bg px-4 py-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark"
+          />
+        </label>
+        <button
+          type="submit"
+          className="rounded-full bg-ink px-5 py-3 text-base font-medium text-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark"
+        >
+          Search
+        </button>
+      </form>
+
+      <div className="flex flex-wrap items-center gap-2" role="navigation" aria-label="Sort">
+        <span className="text-base text-muted">Sort</span>
+        <SortLink href={leadHref(query, { sort: "score" })} active={query.sort === "score"} label="Highest score" />
+        <SortLink href={leadHref(query, { sort: "name" })} active={query.sort === "name"} label="Name A to Z" />
+      </div>
+
+      {prepared.statuses.length > 0 ? (
+        <ChipRow label="Status">
+          <Chip href={leadHref(query, { status: "" })} active={!query.status} label="Any status" />
+          {prepared.statuses.map((status) => (
+            <Chip
+              key={status.slug}
+              href={leadHref(query, { status: query.status === status.slug ? "" : status.slug })}
+              active={query.status === status.slug}
+              label={`${status.label} (${formatNumber(status.count)})`}
+            />
+          ))}
+        </ChipRow>
+      ) : null}
+
+      {prepared.states.length > 0 ? (
+        <ChipRow label="State">
+          <Chip href={leadHref(query, { state: "" })} active={!query.state} label="Any state" />
+          {prepared.states.map((state) => (
+            <Chip
+              key={state.code}
+              href={leadHref(query, { state: query.state === state.code ? "" : state.code })}
+              active={query.state === state.code}
+              label={`${state.code} (${formatNumber(state.count)})`}
+            />
+          ))}
+        </ChipRow>
+      ) : null}
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="text-base text-ink">
+          Showing {formatNumber(prepared.shown.length)} of {formatNumber(prepared.nicheTotal)} {noun}
+        </p>
+        {filtersActive ? (
+          <a href={leadHref(query, { q: "", status: "", state: "" })} className="text-base font-medium underline">
+            Clear search and filters
+          </a>
+        ) : null}
+      </div>
+
+      <ScoreLegend />
+
+      {prepared.nicheTotal === 0 ? (
+        <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">
+          {prepared.totalAll === 0 ? "No leads yet." : `No ${noun} yet.`}
+        </p>
+      ) : prepared.shown.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">No leads match your search.</p>
+      ) : (
+        <div className="space-y-4">
+          {prepared.shown.map((lead, index) => (
+            <LeadCard key={`${lead.niche}-${lead.business}-${lead.city}-${index}`} lead={lead} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NicheButton({
+  href,
+  active,
+  label,
+  detail,
+  count,
+}: {
+  href: string;
+  active: boolean;
+  label: string;
+  detail?: string;
+  count: number;
+}) {
+  return (
+    <a
+      href={href}
+      aria-current={active ? "true" : undefined}
+      className={`rounded-2xl border px-5 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark ${
+        active ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink hover:border-ink/40"
+      }`}
+    >
+      <span className="block text-lg font-semibold">{label}</span>
+      {detail ? <span className={`mt-1 block text-sm ${active ? "text-bg/80" : "text-muted"}`}>{detail}</span> : null}
+      <span className="mt-2 block font-mono text-3xl tabular-nums">{formatNumber(count)}</span>
+    </a>
+  );
+}
+
+function SortLink({ href, active, label }: { href: string; active: boolean; label: string }) {
+  return (
+    <a
+      href={href}
+      aria-current={active ? "true" : undefined}
+      className={`rounded-full px-4 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark ${
+        active ? "bg-ink text-bg" : "border border-line bg-surface text-ink"
+      }`}
+    >
+      {label}
+    </a>
+  );
+}
+
+function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="navigation" aria-label={label}>
+      <span className="text-base text-muted">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function Chip({ href, active, label }: { href: string; active: boolean; label: string }) {
+  return (
+    <a
+      href={href}
+      aria-current={active ? "true" : undefined}
+      className={`rounded-full px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark ${
+        active ? "bg-ink text-bg" : "border border-line bg-surface text-ink"
+      }`}
+    >
+      {label}
+    </a>
+  );
+}
+
+function ScoreLegend() {
+  const items: { tone: ScoreTone; label: string }[] = [
+    { tone: "strong", label: "Strong — 9 or 10" },
+    { tone: "good", label: "Good — 7 or 8" },
+    { tone: "okay", label: "Okay — 5 or 6" },
+    { tone: "weak", label: "Weak — 4 or below" },
+  ];
+  return (
+    <ul className="flex flex-wrap gap-3 text-sm" aria-label="Score colors">
+      {items.map((item) => (
+        <li key={item.tone} className={`rounded-full px-3 py-1 font-medium ${SCORE_CLASS[item.tone]}`}>
+          {item.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LeadCard({ lead }: { lead: LeadDetail }) {
+  const score = scorePresentation(lead.score);
+  const status = statusPresentation(lead.status);
+  const name = lead.business || "Unnamed business";
+  const mail = emailHref(lead.email);
+  const phone = phoneHref(lead.phone);
+  return (
+    <article className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          {lead.website ? (
+            <a
+              href={lead.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-2xl font-semibold underline decoration-line underline-offset-4"
+            >
+              {name}
+              <span className="sr-only"> (opens the website in a new tab)</span>
+            </a>
+          ) : (
+            <p className="text-2xl font-semibold">{name}</p>
+          )}
+          <p className="mt-2 text-base text-muted">
+            <span className="font-semibold text-ink">{lead.niche}</span>
+            <span aria-hidden> · </span>
+            {formatLocation(lead.city, lead.state)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className={`inline-flex items-baseline gap-2 rounded-full px-3 py-1 ${SCORE_CLASS[score.tone]}`}>
+            <span className="font-mono text-lg tabular-nums">{score.text}</span>
+            {score.word ? <span className="text-sm font-semibold">{score.word}</span> : null}
+          </p>
+          <span className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${STATUS_CLASS[status.tone]}`}>
+            {status.label}
+          </span>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {mail ? <ContactLink href={mail} label="Email" /> : <span className="text-base text-muted">No email</span>}
+        {phone ? <ContactLink href={phone} label="Call" /> : <span className="text-base text-muted">No phone</span>}
+      </div>
+      <details className="group mt-4 border-t border-line pt-4">
+        <summary className="cursor-pointer list-none rounded-full px-1 py-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark [&::-webkit-details-marker]:hidden">
+          More details
+          <span className="ml-2 inline-block text-muted group-open:rotate-180" aria-hidden>
+            ▾
+          </span>
+        </summary>
+        <dl className="mt-4 grid gap-5 text-base sm:grid-cols-2">
+          <Detail term="Offer">
+            <span className="font-semibold">{lead.fit === "Unknown" ? "Not set yet" : lead.fit}</span>
+            <span className="mt-1 block text-muted">{FIT_HELP[lead.fit]}</span>
+          </Detail>
+          <Detail term="Website report">
+            {lead.teardownUrl ? (
+              <a href={lead.teardownUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                Open the report
+              </a>
+            ) : (
+              <span>No report yet</span>
+            )}
+          </Detail>
+          <Detail term="Best place online">{lead.socialChannel || "Not listed"}</Detail>
+          <Detail term="Last update">{lead.lastTouch || "No date yet"}</Detail>
+          <Detail term="Next step">{lead.nextStep || "No next step yet"}</Detail>
+          <Detail term="Email check">{lead.emailVerified ? "Email checked" : "Email not checked yet"}</Detail>
+          <Detail term="Email address">{mail ? <a href={mail} className="underline">{lead.email}</a> : "No email on file"}</Detail>
+          <Detail term="Phone">{phone ? <a href={phone} className="underline">{lead.phone}</a> : "No phone on file"}</Detail>
+        </dl>
+      </details>
+    </article>
+  );
+}
+
+function ContactLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark"
+    >
+      {label}
+    </a>
+  );
+}
+
+function Detail({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm text-muted">{term}</dt>
+      <dd className="mt-1">{children}</dd>
+    </div>
+  );
+}

@@ -7,6 +7,14 @@ import {
   dashboardUser,
   safeNextPath,
 } from "@/lib/auth";
+import { cacheControlFor } from "@/lib/data/lead-list";
+
+function withPrivateCache(response: NextResponse, pathname: string): NextResponse {
+  const headers = cacheControlFor(pathname);
+  if (!headers) return response;
+  for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
+  return response;
+}
 
 function isDocument(request: NextRequest): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
@@ -37,7 +45,7 @@ export function proxy(request: NextRequest) {
     if ((request.method === "GET" || request.method === "HEAD") && path === "/login") {
       return NextResponse.redirect(new URL(safeNextPath(request.nextUrl.searchParams.get("next")), request.url));
     }
-    return NextResponse.next();
+    return withPrivateCache(NextResponse.next(), path);
   }
 
   if (path === "/login") return NextResponse.next();
@@ -48,17 +56,17 @@ export function proxy(request: NextRequest) {
     url.pathname = "/login";
     url.search = "";
     url.searchParams.set("next", next);
-    return NextResponse.redirect(url);
+    return withPrivateCache(NextResponse.redirect(url), path);
   }
 
-  return new NextResponse(JSON.stringify({ error: "Authentication required." }), {
+  return withPrivateCache(new NextResponse(JSON.stringify({ error: "Authentication required." }), {
     status: 401,
     headers: {
       "content-type": "application/json",
       "www-authenticate": 'Basic realm="Agent Report", charset="UTF-8"',
       "cache-control": "no-store",
     },
-  });
+  }), path);
 }
 
 export const config = {

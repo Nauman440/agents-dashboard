@@ -1,6 +1,7 @@
 import { createSign } from "node:crypto";
 import { cacheLife } from "next/cache";
 import { aggregateWorkbook, gridsFromValueRanges, toSafeWorkbook, type SheetSnapshot } from "@/lib/data/sheet-aggregate";
+import { extractLeadDetails, type LeadDetail } from "@/lib/data/lead-list";
 import { sheetRanges } from "@/lib/data/sheet-config";
 import { assertSheetsEnv, normalizePrivateKey, readServiceAccount, safeSheetError } from "@/lib/data/sheet-errors";
 import type { Env, MetricsAdapter, RangeKey } from "@/lib/data/types";
@@ -94,17 +95,31 @@ async function fetchGrids(spreadsheetId: string): Promise<ReturnType<typeof grid
   return gridsFromValueRanges(payload.valueRanges ?? []);
 }
 
-async function readCachedWorkbook(spreadsheetId: string) {
+async function readCachedSheet(spreadsheetId: string): Promise<{ workbook: ReturnType<typeof toSafeWorkbook>; leads: LeadDetail[] }> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
-  return toSafeWorkbook(await fetchGrids(spreadsheetId));
+  const grids = await fetchGrids(spreadsheetId);
+  return {
+    workbook: toSafeWorkbook(grids),
+    leads: extractLeadDetails(grids.hvacLeads, grids.dentalLeads),
+  };
 }
 
 export async function loadSheetSnapshot(env: Env, rangeKey: RangeKey, now: Date): Promise<SheetSnapshot> {
   const spreadsheetId = assertSheetsEnv(env);
   try {
-    const workbook = await readCachedWorkbook(spreadsheetId);
-    return aggregateWorkbook(workbook, rangeKey, now);
+    const cached = await readCachedSheet(spreadsheetId);
+    return aggregateWorkbook(cached.workbook, rangeKey, now);
+  } catch (error) {
+    throw new Error(safeSheetError(error));
+  }
+}
+
+export async function loadLeadDirectory(env: Env): Promise<LeadDetail[]> {
+  const spreadsheetId = assertSheetsEnv(env);
+  try {
+    const cached = await readCachedSheet(spreadsheetId);
+    return cached.leads;
   } catch (error) {
     throw new Error(safeSheetError(error));
   }
