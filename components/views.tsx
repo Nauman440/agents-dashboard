@@ -13,6 +13,7 @@ import {
   SplitList,
   StatusBadge,
 } from "@/components/report-ui";
+import { SheetAgents, SheetOverview, SheetPipeline } from "@/components/sheet-views";
 import { TrendChart, type ChartPoint } from "@/components/trend-chart";
 import { FUNNEL_SERIES, TREND_SERIES } from "@/lib/chart-series";
 
@@ -46,7 +47,8 @@ export async function OverviewPage({
   searchParams: Promise<{ range?: string | string[]; agent?: string | string[] }>;
 }) {
   const loaded = await loadReport(searchParams);
-  if (!loaded.ok) return <DataError message={loaded.message} />;
+  if (!loaded.ok) return <DataError message={loaded.message} live={loaded.mode === "sheets"} />;
+  if (loaded.mode === "sheets") return <SheetOverview snapshot={loaded.snapshot} />;
   const report = loaded.report;
   return (
     <div className="space-y-6">
@@ -73,9 +75,12 @@ export async function AgentsPage({
   searchParams: Promise<{ range?: string | string[]; agent?: string | string[] }>;
 }) {
   const loaded = await loadReport(searchParams);
-  if (!loaded.ok) return <DataError message={loaded.message} />;
-  const report = loaded.report;
+  if (!loaded.ok) return <DataError message={loaded.message} live={loaded.mode === "sheets"} />;
   const params = await searchParams;
+  if (loaded.mode === "sheets") {
+    return <SheetAgents snapshot={loaded.snapshot} agentId={selectedAgent(params.agent, "prospector")} />;
+  }
+  const report = loaded.report;
   const requested = selectedAgent(params.agent, report.agents[0]?.id ?? "prospector");
   const agent = report.agents.find((item) => item.id === requested) ?? report.agents[0];
   if (!agent) return <DataError message="No agents are configured." />;
@@ -170,7 +175,8 @@ export async function PipelinePage({
   searchParams: Promise<{ range?: string | string[]; agent?: string | string[] }>;
 }) {
   const loaded = await loadReport(searchParams);
-  if (!loaded.ok) return <DataError message={loaded.message} />;
+  if (!loaded.ok) return <DataError message={loaded.message} live={loaded.mode === "sheets"} />;
+  if (loaded.mode === "sheets") return <SheetPipeline snapshot={loaded.snapshot} />;
   const report = loaded.report;
   const stages = report.pipeline.stages;
   const top = stages[0]?.value ?? 0;

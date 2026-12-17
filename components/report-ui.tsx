@@ -59,14 +59,17 @@ export function Panel({
   );
 }
 
-export function DataError({ message }: { message: string }) {
+export function DataError({ message, live = false }: { message: string; live?: boolean }) {
   return (
     <section className="rounded-2xl border border-line bg-surface p-6">
-      <h1 className="font-display text-3xl tracking-tight">Metrics source unavailable</h1>
+      <h1 className="font-display text-3xl tracking-tight">
+        {live ? "Live sheet unavailable" : "Metrics source unavailable"}
+      </h1>
       <p className="mt-3 max-w-2xl text-sm leading-6">{message}</p>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
-        Check <code className="font-mono text-[0.85em]">METRICS_SOURCE</code> and the matching variables. The README
-        lists the JSON shape and the sheet columns. Leave the variable unset to fall back to sample data.
+        {live
+          ? "No sample numbers are shown in their place."
+          : "Check METRICS_SOURCE and the matching variables in the README."}
       </p>
     </section>
   );
@@ -196,9 +199,15 @@ export function Bars({
   );
 }
 
-export function SplitList({ items }: { items: { label: string; value: number }[] }) {
+export function SplitList({
+  items,
+  empty = "None in this range.",
+}: {
+  items: { label: string; value: number }[];
+  empty?: string;
+}) {
   const total = items.reduce((sum, item) => sum + item.value, 0);
-  if (total === 0) return <p className="text-sm text-muted">None in this range.</p>;
+  if (total === 0) return <p className="text-sm text-muted">{empty}</p>;
   const max = Math.max(...items.map((item) => item.value), 1);
   return (
     <ul className="space-y-3">

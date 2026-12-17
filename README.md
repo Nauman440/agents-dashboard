@@ -1,14 +1,14 @@
 # Agent Report
 
-Performance report for the bots Nauman runs at HVAC Digitals and Morosoft. It opens with sample data, and the numbers sit behind one adapter so a JSON feed or a Google Sheet can replace them later.
+Performance report for the bots Nauman runs at HVAC Digitals and Morosoft. It can read live counts from a private Google Sheet, or stay on the built-in sample history. The live path sends counts to the browser and leaves names, emails, phones, and URLs in the sheet.
 
 The three views:
 
-- **Overview** — leads found, leads scored, teardowns, outreach, replies, meetings, and posts, with a today / 7 day / 30 day filter and a trend chart.
-- **Agents** — Prospector, Auditor, Outreach, LinkedIn Outreach, Content Creator, Instagram HVAC, Rocket, and Developer. Each one shows recent runs, output over the selected range, success / partial / failed, and the last run time.
-- **Pipeline** — leads found, teardowns, outreach sent, replies, meetings.
+- **Overview** — lead, teardown, outreach, and post counts, plus breakdowns the sheet can support.
+- **Agents** — Prospector, Auditor, Outreach, LinkedIn Outreach, Instagram HVAC, and Content Creator read a mapped tab. Rocket and Developer have no tab, so they show an empty state.
+- **Pipeline** — the same counts as a funnel. The Pipeline sheet itself is separate and shows “no data yet” while it is empty.
 
-Times are US Central. A run later than “now” is left out, so Today means the day so far.
+Times are US Central.
 
 ## Local setup
 
@@ -19,104 +19,87 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The default range is the last 7 days. Overview, Agents, and Pipeline all render from the sample history. The amber note and the “Sample data” label stay up until a live source is configured.
+Open [http://localhost:3000](http://localhost:3000). With `METRICS_SOURCE` unset, the sample history loads and the amber sample note stays up. Set `DASHBOARD_PASSWORD` to try the login locally. When that variable is unset, local development stays open. Production does not.
 
 ```bash
-npm run verify:sample
+npm test
 npm run lint
 npm run build
-npm start
 ```
 
-`npm run build` is the production build (`next build`). No custom output directory and no extra Vercel settings are required.
+## Login
 
-## Data layer
+Every page and API route sits behind `proxy.ts` (Next.js 16’s request middleware). Sign in with the password form, or send HTTP Basic auth (`DASHBOARD_USER` / `DASHBOARD_PASSWORD`). Comparison is constant-time. The session cookie is httpOnly.
 
-`MetricsAdapter` in `lib/data/types.ts` has one method, `getRuns(now)`. `lib/data/index.ts` picks the adapter from `METRICS_SOURCE`. Overview, agent, and pipeline numbers are all derived from those runs, so a new source only has to return runs.
-
-| `METRICS_SOURCE` | Adapter | Required variables |
+| Variable | Required | Purpose |
 | --- | --- | --- |
-| `sample` (default) | `lib/data/sample.ts` | none |
-| `json` | `lib/data/json.ts` | `METRICS_JSON_URL` |
-| `sheets` | `lib/data/sheets.ts` | `GOOGLE_SHEETS_ID` and one credential below |
+| `DASHBOARD_PASSWORD` | Production | Password. If it is unset in production, the site returns 403. |
+| `DASHBOARD_USER` | No | Username. Defaults to `admin`. |
 
-Copy `.env.example` to `.env.local` for local work. On Vercel, set the same names in Project Settings → Environment Variables. These are server variables. Do not prefix them with `NEXT_PUBLIC`.
+## Environment variables
 
-### JSON
+Copy `.env.example` to `.env.local` for local work. On Vercel, set the same names in Project Settings → Environment Variables for Production (and Preview, if you use it). These are server variables. Do not prefix them with `NEXT_PUBLIC`, and do not commit values.
 
-`METRICS_JSON_URL` must be an `http` or `https` URL. The body can be any of:
+| Variable | Purpose |
+| --- | --- |
+| `METRICS_SOURCE` | `sample` (default), `json`, or `sheets`. |
+| `GOOGLE_SHEETS_ID` | Spreadsheet id from the sheet URL. No default. The page errors if it is missing. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Full service-account key JSON. Alternative to the two variables below. If both styles are set, this one is used. |
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Service account `client_email`. |
+| `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | Service account `private_key`. Paste it as one line with `\n` for the line breaks. |
+| `DASHBOARD_PASSWORD` | Site password. Required in production. |
+| `DASHBOARD_USER` | Optional username. Defaults to `admin`. |
+| `METRICS_JSON_URL` | Only for `METRICS_SOURCE=json`. |
 
-- an array of runs
-- an array of lead-tracker rows
-- `{ "runs": [ ... ], "leads": [ ... ] }` (either key can be omitted)
+A missing credential or a failed fetch shows an error and does not fall back to sample numbers. Unset `METRICS_SOURCE`, or set it to `sample`, to use the simulated history.
 
-`examples/metrics.json` is a small fixture of both shapes. A run looks like this:
+## Service account
 
-```json
-{
-  "id": "run-1",
-  "agentId": "prospector",
-  "startedAt": "2026-12-16T14:20:00Z",
-  "durationSec": 540,
-  "status": "success",
-  "title": "6 HVAC leads · Dallas",
-  "detail": "Wrote 6 HVAC leads to the tracker.",
-  "vertical": "hvac",
-  "metrics": { "leadsFound": 6, "leadsScored": 5 }
-}
-```
+1. In Google Cloud, create or select a project and enable the Google Sheets API.
+2. Create a service account (IAM → Service Accounts).
+3. Create a JSON key for that account.
+4. Share the Google Sheet with the service account email as a Viewer.
+5. In Vercel, set `METRICS_SOURCE=sheets` and `GOOGLE_SHEETS_ID` to the id in the sheet URL (`/spreadsheets/d/<id>/`).
+6. Set credentials one of two ways:
+   - `GOOGLE_SERVICE_ACCOUNT_JSON`: paste the key file’s JSON.
+   - or `GOOGLE_SERVICE_ACCOUNT_EMAIL` plus `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`. In the private key, keep the PEM and replace real line breaks with `\n`.
+7. Set `DASHBOARD_PASSWORD` to a long password. Set `DASHBOARD_USER` only if you do not want `admin`.
+8. Redeploy. The sample banner is gone once the sheet loads.
 
-`agentId` is one of `prospector`, `auditor`, `outreach`, `linkedin-outreach`, `content-creator`, `instagram-hvac`, `rocket`, `developer`. `status` is `success`, `failure`, or `partial`. `vertical` is `hvac` or `dental`. `brand` on content runs is `hvac-digitals`, `morosoft`, or `personal`.
+Do not commit the key file, `.env.local`, or any export of the sheet. The repository is public.
 
-Metric fields: `leadsFound`, `leadsScored`, `mobileChecked`, `socialProfiles`, `productFit`, `teardowns`, `emailsSent`, `linkedinSent`, `instagramLookups`, `instagramOutreach`, `reels`, `replies`, `meetings`, `postsDrafted`, `postsPublished`, `tasksCompleted`, `changesShipped`.
+The server requests a read-only token and reads every tab below in one `batchGet`, cached for about five minutes. Only the aggregate object reaches the client.
 
-A lead-tracker row is one business:
+## What the sheet tabs mean
 
-```json
-{
-  "date": "2026-12-16",
-  "business": "Summit Air Comfort",
-  "vertical": "hvac",
-  "score": 8,
-  "mobile": "yes",
-  "social": "https://instagram.com/summitair",
-  "productFit": "high",
-  "teardown": "yes",
-  "email": "yes",
-  "linkedin": "no",
-  "instagram": "no",
-  "reply": "yes",
-  "meeting": "no"
-}
-```
+Header matching lives in `lib/data/sheet-config.ts`. It is case-insensitive and ignores spaces and punctuation. `Score` does not read `Score reason`, `Rating`, or `Visibility score`. `Email` does not read `Email verified`. `Date` does not read `Date sent`.
 
-Those rows are rolled up into daily Prospector, Auditor, Outreach, LinkedIn, and Instagram runs. Content Creator, Rocket, and Developer do not appear unless you also send `runs` for them. `score` above 0 counts as scored. A phone number counts as a mobile check. `low` or blank product fit does not count as a fit. A reply is counted once, on email if an email was sent, otherwise on LinkedIn or Instagram.
+| Tab | Used for | What is counted |
+| --- | --- | --- |
+| `HVAC_Leads`, `Dental_Leads` | Prospector, and teardowns for Auditor | Rows, niche from the tab, state, status, score bands (`<=4`, `5-6`, `7-8`, `>=9`) and average score, fit (`Rebuild`, `Retainer`, `Tool`, `Manual`, otherwise `Unknown`), teardowns, email verified, runs ads, best social channel, visibility score average. |
+| `Email_Queue` | Outreach | Every row is drafted. `Approved (Yes/No)` is the approved count. Sent is **not tracked** — this tab has no sent column. |
+| `Social_Queue` | LinkedIn Outreach and Instagram HVAC | Sent when `Date sent` is filled or `Status` says sent. Otherwise drafted. Trend uses `Date sent`. Rows split by `Channel`. |
+| `Content_Queue` | Content Creator | Posts, trended by `Date`, split by `Platform`, `Account`, and `Post type`. |
+| `Clients`, `Website_Track`, `Pipeline` | Shown on Overview and Pipeline | `no data yet` while there are no data rows. A later row is counted only. Its cells are not shown. |
 
-### Google Sheet
+`Last touch` is the only lead date. When at least one lead has one, the activity trend uses it and the range filter. Leads with a blank Last touch stay in the inventory counts and out of the trend. When every Last touch is blank, lead widgets disable the date filter and show “no date column in sheet yet”. Email queue always shows that note. Content and social keep their trends.
 
-Set `METRICS_SOURCE=sheets` and `GOOGLE_SHEETS_ID` to the spreadsheet id (the long id in the sheet URL, or the URL itself). `GOOGLE_SHEETS_RANGE` defaults to `Runs!A1:ZZ`. Point it at `Leads!A1:ZZ` if the tab is the lead tracker instead of a run log.
+A teardown is ready when `Teardown link` is non-empty or `Status` is `Teardown ready`. The link itself is not stored.
 
-The header row decides which shape it is:
+Replies and meetings have no column, so those cards say “Not tracked yet”.
 
-- A run log has `agentId` (or `agent`) plus `startedAt`, `title`, `status`, and any metric columns.
-- A lead tracker has `business` (or `company` or `name`) and `date`, plus the lead fields above.
+These lead columns are never copied out of the sheet: Lead ID, Business name, Owner name, Email, Phone, Website, City, Reviews, Rating, Maps rank, Site issues, Score reason, First line, Next step, Rep, LinkedIn URL, Facebook page, Facebook last post, Instagram account, Instagram last post, Platform, Locations, Offer, Platform evidence, Locations source. The same rule covers email subjects and bodies, social messages and profile URLs, and post text, captions, hashtags, and image specs.
 
-Use one credential:
+## JSON source
 
-- **Public sheet.** `GOOGLE_SHEETS_API_KEY`. The sheet has to be visible to anyone on the internet. “Anyone with the link” is not enough for an API key.
-- **Private sheet, service account.** Share the sheet with the service account email, then set `GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`. In Vercel, paste the private key as one line with `\n` for the line breaks.
-- **Short-lived token.** `GOOGLE_SHEETS_ACCESS_TOKEN` as a bearer token. Access tokens expire, so this is only useful for a quick check.
-
-A bad sheet, a failed fetch, or a missing variable shows an error on the page instead of silently falling back to sample data. Unset `METRICS_SOURCE`, or set it back to `sample`, to return to the simulated history.
+`METRICS_JSON_URL` must be an `http` or `https` URL. The body can be an array of runs, an array of lead-tracker rows, or `{ "runs": [ ... ], "leads": [ ... ] }`. `examples/metrics.json` is a small fake fixture. That mode still builds the older run report, including the sample-style activity list. Do not point it at an export of the real sheet.
 
 ## Deploy on Vercel
 
-The app is a stock Next.js App Router project. Vercel detects that and runs `next build` with no extra configuration.
+The app is a stock Next.js App Router project. Vercel runs `next build` with no extra configuration. Pushing `main` deploys.
 
-1. Push this repository to GitHub. A private repository is fine.
-2. In Vercel, choose **Add New… → Project** and import the GitHub repository.
-3. Leave the framework preset on **Next.js**. Leave Build Command, Output Directory, and Install Command on their defaults.
-4. Add environment variables only if you are not using sample data. Production needs the same names as `.env.example`.
-5. Deploy. The first screen is the overview, still labeled **Sample data** until `METRICS_SOURCE` changes.
+1. Import the GitHub repository. Leave the framework preset on Next.js.
+2. Add the environment variables above to Production before the first live deploy.
+3. Deploy. Until `METRICS_SOURCE=sheets` and the sheet loads, the site shows sample data or, if sheets mode fails, an error with no stand-in numbers.
 
 Dark and light mode are the button in the header. The choice is stored in the browser.

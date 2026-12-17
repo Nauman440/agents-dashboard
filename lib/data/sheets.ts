@@ -1,13 +1,25 @@
 import { createSign } from "node:crypto";
-import { parseSheetValues } from "@/lib/data/parse";
-import type { Env, MetricsAdapter } from "@/lib/data/types";
+import { cacheLife } from "next/cache";
+import { aggregateWorkbook, gridsFromValueRanges, toSafeWorkbook, type SheetSnapshot } from "@/lib/data/sheet-aggregate";
+import { sheetRanges } from "@/lib/data/sheet-config";
+import { assertSheetsEnv, normalizePrivateKey, readServiceAccount, safeSheetError } from "@/lib/data/sheet-errors";
+import type { Env, MetricsAdapter, RangeKey } from "@/lib/data/types";
 
-function spreadsheetId(raw: string): string {
-  const trimmed = raw.trim();
-  const fromUrl = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-  if (fromUrl) return fromUrl[1];
-  if (/^[a-zA-Z0-9-_]+$/.test(trimmed)) return trimmed;
-  throw new Error("GOOGLE_SHEETS_ID must be the spreadsheet id, or a docs.google.com spreadsheet URL.");
+const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+function sheetError(status: number): Error {
+  if (status === 401 || status === 403) {
+    return new Error(
+      `Google Sheets denied the read (${status}). Share the sheet with the service account as a viewer.`,
+    );
+  }
+  if (status === 400) {
+    return new Error(
+      "Google Sheets rejected a tab range. Expected HVAC_Leads, Dental_Leads, Email_Queue, Social_Queue, Content_Queue, Clients, Website_Track, and Pipeline.",
+    );
+  }
+  return new Error(`Google Sheets request failed (${status}).`);
 }
 
 async function serviceAccountToken(email: string, privateKey: string): Promise<string> {
@@ -16,21 +28,28 @@ async function serviceAccountToken(email: string, privateKey: string): Promise<s
   const claim = Buffer.from(
     JSON.stringify({
       iss: email,
-      scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
-      aud: "https://oauth2.googleapis.com/token",
+      scope: SHEETS_SCOPE,
+      aud: TOKEN_URL,
       iat: now,
       exp: now + 3600,
     }),
   ).toString("base64url");
   const unsigned = `${header}.${claim}`;
-  const signer = createSign("RSA-SHA256");
-  signer.update(unsigned);
-  const signature = signer.sign(privateKey.replace(/\\n/g, "\n")).toString("base64url");
+  let signature: string;
+  try {
+    const signer = createSign("RSA-SHA256");
+    signer.update(unsigned);
+    signature = signer.sign(normalizePrivateKey(privateKey)).toString("base64url");
+  } catch {
+    throw new Error(
+      "The service account private key could not be read. Check GOOGLE_SERVICE_ACCOUNT_JSON or GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY.",
+    );
+  }
   const body = new URLSearchParams({
     grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
     assertion: `${unsigned}.${signature}`,
   });
-  const response = await fetch("https://oauth2.googleapis.com/token", {
+  const response = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
@@ -38,56 +57,69 @@ async function serviceAccountToken(email: string, privateKey: string): Promise<s
   });
   if (!response.ok) {
     throw new Error(
-      `Google service account token request failed (${response.status}). Check GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY.`,
+      "Google rejected the service account. Check GOOGLE_SERVICE_ACCOUNT_JSON, or GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY.",
     );
   }
-  const payload = (await response.json()) as { access_token?: string };
-  if (!payload.access_token) throw new Error("Google token response did not include an access token.");
+  let payload: { access_token?: string };
+  try {
+    payload = (await response.json()) as { access_token?: string };
+  } catch {
+    throw new Error("Google rejected the service account.");
+  }
+  if (!payload.access_token) throw new Error("Google rejected the service account.");
   return payload.access_token;
 }
 
-export function createSheetsAdapter(env: Env): MetricsAdapter {
-  const id = spreadsheetId(env.GOOGLE_SHEETS_ID ?? "");
-  const range = (env.GOOGLE_SHEETS_RANGE ?? "Runs!A1:ZZ").trim() || "Runs!A1:ZZ";
-  const apiKey = env.GOOGLE_SHEETS_API_KEY?.trim();
-  const accessToken = env.GOOGLE_SHEETS_ACCESS_TOKEN?.trim();
-  const serviceEmail = env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim();
-  const serviceKey = env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?.trim();
-  if (!apiKey && !accessToken && !(serviceEmail && serviceKey)) {
-    throw new Error(
-      "METRICS_SOURCE=sheets needs GOOGLE_SHEETS_API_KEY, GOOGLE_SHEETS_ACCESS_TOKEN, or both GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY.",
-    );
+async function fetchGrids(spreadsheetId: string): Promise<ReturnType<typeof gridsFromValueRanges>> {
+  const account = readServiceAccount(process.env);
+  const token = await serviceAccountToken(account.email, account.privateKey);
+  const endpoint = new URL(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet`,
+  );
+  for (const range of sheetRanges()) endpoint.searchParams.append("ranges", range);
+  endpoint.searchParams.set("majorDimension", "ROWS");
+  endpoint.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
+  endpoint.searchParams.set("dateTimeRenderOption", "FORMATTED_STRING");
+  const response = await fetch(endpoint, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw sheetError(response.status);
+  let payload: { valueRanges?: { values?: string[][] }[] };
+  try {
+    payload = (await response.json()) as { valueRanges?: { values?: string[][] }[] };
+  } catch {
+    throw new Error("Google Sheets returned an unreadable response.");
   }
+  return gridsFromValueRanges(payload.valueRanges ?? []);
+}
 
+async function readCachedWorkbook(spreadsheetId: string) {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+  return toSafeWorkbook(await fetchGrids(spreadsheetId));
+}
+
+export async function loadSheetSnapshot(env: Env, rangeKey: RangeKey, now: Date): Promise<SheetSnapshot> {
+  const spreadsheetId = assertSheetsEnv(env);
+  try {
+    const workbook = await readCachedWorkbook(spreadsheetId);
+    return aggregateWorkbook(workbook, rangeKey, now);
+  } catch (error) {
+    throw new Error(safeSheetError(error));
+  }
+}
+
+export function createSheetsAdapter(env: Env): MetricsAdapter {
+  assertSheetsEnv(env);
   return {
     source: {
       kind: "sheets",
       label: "Google Sheet",
-      detail: `Spreadsheet ${id}, range ${range}.`,
+      detail: "Live counts from the private sheet.",
     },
     async getRuns() {
-      const token =
-        accessToken ||
-        (serviceEmail && serviceKey ? await serviceAccountToken(serviceEmail, serviceKey) : undefined);
-      const endpoint = new URL(
-        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}`,
-      );
-      endpoint.searchParams.set("majorDimension", "ROWS");
-      if (!token && apiKey) endpoint.searchParams.set("key", apiKey);
-      const response = await fetch(endpoint, {
-        cache: "no-store",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      const payload = (await response.json()) as {
-        values?: string[][];
-        error?: { message?: string };
-      };
-      if (!response.ok) {
-        throw new Error(
-          `Google Sheets request failed (${response.status}): ${payload.error?.message ?? "unknown error"}.`,
-        );
-      }
-      return parseSheetValues(payload.values ?? []);
+      throw new Error("The Google Sheet source publishes counts only.");
     },
   };
 }

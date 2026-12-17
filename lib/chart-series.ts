@@ -16,6 +16,18 @@ export const TREND_SERIES: ChartSeries[] = [
   { key: "postsPublished", label: "Posts published", color: "#57534e", defaultOn: false },
 ];
 
+export const POST_SERIES: ChartSeries[] = [
+  { key: "posts", label: "Posts", color: "#8a4b32", defaultOn: true },
+];
+
+export const ACTIVITY_SERIES: ChartSeries[] = [
+  { key: "touches", label: "Last touch", color: "#c4552a", defaultOn: true },
+];
+
+export const SENT_SERIES: ChartSeries[] = [
+  { key: "sent", label: "Date sent", color: "#2c5f8a", defaultOn: true },
+];
+
 export const FUNNEL_SERIES: ChartSeries[] = TREND_SERIES.filter((series) =>
   ["leadsFound", "teardowns", "outreachSent", "replies", "meetings"].includes(series.key),
 ).map((series) => ({ ...series, defaultOn: true }));

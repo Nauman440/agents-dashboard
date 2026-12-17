@@ -4,6 +4,11 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+export function formatAverage(value: number | null): string {
+  if (value === null) return "—";
+  return value.toFixed(1);
+}
+
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "";
   const minutes = Math.round(seconds / 60);

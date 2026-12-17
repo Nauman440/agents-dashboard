@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "verify:sample": "tsx --test scripts/verify-sample.ts"
+    "verify:sample": "tsx --test scripts/verify-sample.ts",
+    "test": "tsx --test scripts/verify-sample.ts scripts/sheet-aggregate.test.ts scripts/auth.test.ts"
   },
   "dependencies": {
     "next": "16.5.3",
