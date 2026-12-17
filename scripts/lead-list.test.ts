@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { LEAD_HEADERS } from "@/lib/data/sheet-config";
 import {
   cacheControlFor,
+  displayDomain,
   emailHref,
   extractLeadDetails,
   formatLocation,
@@ -94,6 +95,36 @@ describe("lead list", () => {
     assert.equal(safeHttpUrl("javascript:alert(1)"), null);
     assert.equal(emailHref("heat@example.com"), "mailto:heat@example.com");
     assert.equal(phoneHref("(555) 010-0002"), "tel:5550100002");
+  });
+
+  it("maps a Website column to a visit link and a clean domain", () => {
+    const headers = [...LEAD_HEADERS];
+    assert.equal(headers.indexOf("Website"), 5);
+    const [found] = extractLeadDetails(
+      [
+        headers,
+        lead({
+          "Business name": "A Plus Air",
+          Website: "https://www.aplusac.com/",
+          "LinkedIn URL": "https://linkedin.example/in/secret",
+          "Facebook page": "http://facebook.example/secret",
+        }),
+      ],
+      [headers],
+    );
+    assert.equal(found?.website, "https://www.aplusac.com/");
+    assert.equal(displayDomain(found?.website ?? ""), "aplusac.com");
+    const [plain] = extractLeadDetails(
+      [headers, lead({ "Business name": "Plain Site", Website: "http://plain-site.example/path/" })],
+      [headers],
+    );
+    assert.equal(plain?.website, "http://plain-site.example/path/");
+    assert.equal(displayDomain(plain?.website ?? ""), "plain-site.example");
+    const [missing] = extractLeadDetails(
+      [headers, lead({ "Business name": "No Site", Website: "" })],
+      [headers],
+    );
+    assert.equal(missing?.website, "");
   });
 
   it("speaks in plain words for score, status, place, and offer", () => {

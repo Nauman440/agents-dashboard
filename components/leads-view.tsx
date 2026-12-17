@@ -6,6 +6,7 @@ import { assertRequestAuth } from "@/lib/auth-request";
 import { isSheetsSource } from "@/lib/data";
 import {
   FIT_HELP,
+  displayDomain,
   emailHref,
   formatLocation,
   leadHref,
@@ -286,7 +287,7 @@ function LeadCard({ lead }: { lead: LeadDetail }) {
               href={lead.website}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-2xl font-semibold underline decoration-line underline-offset-4"
+              className="text-2xl font-semibold underline decoration-ink underline-offset-4"
             >
               {name}
               <span className="sr-only"> (opens the website in a new tab)</span>
@@ -311,6 +312,7 @@ function LeadCard({ lead }: { lead: LeadDetail }) {
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
+        {lead.website ? <WebsiteLink url={lead.website} /> : <span className="text-base text-muted">No website</span>}
         {mail ? <ContactLink href={mail} label="Email" /> : <span className="text-base text-muted">No email</span>}
         {phone ? <ContactLink href={phone} label="Call" /> : <span className="text-base text-muted">No phone</span>}
       </div>
@@ -322,6 +324,9 @@ function LeadCard({ lead }: { lead: LeadDetail }) {
           </span>
         </summary>
         <dl className="mt-4 grid gap-5 text-base sm:grid-cols-2">
+          <Detail term="Website">
+            {lead.website ? <WebsiteLink url={lead.website} /> : <span>No website</span>}
+          </Detail>
           <Detail term="Offer">
             <span className="font-semibold">{lead.fit === "Unknown" ? "Not set yet" : lead.fit}</span>
             <span className="mt-1 block text-muted">{FIT_HELP[lead.fit]}</span>
@@ -344,6 +349,24 @@ function LeadCard({ lead }: { lead: LeadDetail }) {
         </dl>
       </details>
     </article>
+  );
+}
+
+function WebsiteLink({ url }: { url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-4 text-base font-semibold text-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark"
+    >
+      <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3c2.5 2.8 3.8 5.8 3.8 9s-1.3 6.2-3.8 9c-2.5-2.8-3.8-5.8-3.8-9s1.3-6.2 3.8-9z" />
+      </svg>
+      Visit website
+      <span className="font-normal text-bg/80">{displayDomain(url)}</span>
+    </a>
   );
 }
 

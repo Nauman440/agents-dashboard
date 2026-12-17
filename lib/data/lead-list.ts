@@ -89,18 +89,33 @@ function looksSensitive(value: string): boolean {
 }
 
 export function safeHttpUrl(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 300 || /[\s<>]/.test(trimmed)) return null;
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const cleaned = value.replace(/[\u200b\u200c\u200d\ufeff\u00a0]/g, "").trim();
+  if (!cleaned) return null;
+  const embedded = cleaned.match(/https?:\/\/[^\s<>]+/i);
+  const candidate = (embedded ? embedded[0] : cleaned).replace(/[),.;]+$/, "");
+  const withProtocol = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+  if (withProtocol.length > 2000 || /[\s<>]/.test(withProtocol)) return null;
   let url: URL;
   try {
-    url = new URL(candidate);
+    url = new URL(withProtocol);
   } catch {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (!url.hostname.includes(".")) return null;
   return url.toString();
+}
+
+export function displayDomain(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "");
+  } catch {
+    return url
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "")
+      .replace(/\/+$/, "")
+      .split("/")[0];
+  }
 }
 
 export function emailHref(email: string): string | null {
