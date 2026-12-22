@@ -69,6 +69,8 @@ export interface PreparedContent {
     waiting: number;
   };
   days: DayCount[];
+  postCounts: Record<string, number>;
+  calendarMonth: string;
   activity: string[];
   previousDay: string;
   nextDay: string;
@@ -331,11 +333,6 @@ export function extractContentPosts(values: string[][]): { posts: ContentPost[];
   return { posts, engagementTracked: tracked };
 }
 
-function latestDay(posts: ContentPost[], today: string): string {
-  const days = posts.map((post) => post.dateKey).filter(isDayKey).sort();
-  return days.at(-1) ?? today;
-}
-
 function inWeek(day: string, monday: string): boolean {
   return day >= monday && day <= shiftDay(monday, 6);
 }
@@ -353,10 +350,21 @@ function platformPhrase(posts: ContentPost[]): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
-function summaryFor(view: ContentView, day: string, week: string, posts: ContentPost[], tracked: boolean): string {
+function emptyDailyMessage(day: string, today: string): string {
+  return day === today ? "Nothing scheduled for today" : "Nothing scheduled for this day";
+}
+
+function summaryFor(
+  view: ContentView,
+  day: string,
+  week: string,
+  today: string,
+  posts: ContentPost[],
+  tracked: boolean,
+): string {
   const engagement = tracked ? "" : " Engagement is not tracked yet.";
   if (posts.length === 0) {
-    const empty = view === "weekly" ? `No posts in the week of ${weekInWords(week)}.` : `No posts on ${dayInSentence(day)}.`;
+    const empty = view === "weekly" ? `No posts in the week of ${weekInWords(week)}.` : `${emptyDailyMessage(day, today)}.`;
     return `${empty}${engagement}`;
   }
   const made = posts.length === 1 ? "1 post" : `${posts.length} posts`;
@@ -385,6 +393,35 @@ export function parseContentQuery(input: { view?: string; day?: string; week?: s
   };
 }
 
+export function monthOf(day: string): string {
+  return day.slice(0, 7);
+}
+
+export function shiftMonth(month: string, delta: number): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year ?? 1970, (monthNumber ?? 1) - 1 + delta, 1));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export function monthTitle(month: string): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  return `${MONTH_NAMES[(monthNumber ?? 1) - 1] ?? ""} ${year ?? ""}`.trim();
+}
+
+export function monthGrid(month: string): Array<string | null> {
+  const first = `${month}-01`;
+  const weekday = weekdayIndex(instantForDay(first), OWNER_TIME_ZONE);
+  const lead = weekday === 0 ? 6 : weekday - 1;
+  const [year, monthNumber] = month.split("-").map(Number);
+  const length = new Date(Date.UTC(year ?? 1970, monthNumber ?? 1, 0)).getUTCDate();
+  const cells: Array<string | null> = Array.from({ length: lead }, () => null);
+  for (let day = 1; day <= length; day += 1) {
+    cells.push(`${month}-${String(day).padStart(2, "0")}`);
+  }
+  while (cells.length % 7 !== 0) cells.push(null);
+  return cells;
+}
+
 export function contentHref(query: ContentQuery, patch: Partial<ContentQuery> = {}): string {
   const next = { ...query, ...patch };
   const params = new URLSearchParams();
@@ -402,10 +439,14 @@ export function prepareContent(
 ): PreparedContent {
   const today = dayKey(now, OWNER_TIME_ZONE);
   const thisWeek = mondayOf(today);
-  const fallbackDay = latestDay(extracted.posts, today);
-  const day = query.day ?? fallbackDay;
+  const day = query.day ?? today;
   const week = query.week ?? mondayOf(day);
   const dated = extracted.posts.filter((post) => post.dateKey);
+  const postCounts: Record<string, number> = {};
+  for (const post of dated) {
+    if (!post.dateKey) continue;
+    postCounts[post.dateKey] = (postCounts[post.dateKey] ?? 0) + 1;
+  }
   const shown = sortPosts(
     dated.filter((post) => (query.view === "weekly" ? inWeek(post.dateKey ?? "", week) : post.dateKey === day)),
   );
@@ -427,8 +468,8 @@ export function prepareContent(
     today,
     thisWeek,
     heading: query.view === "weekly" ? `Week of ${weekInWords(week)}` : dayInWords(day),
-    summary: summaryFor(query.view, day, week, shown, extracted.engagementTracked),
-    emptyMessage: query.view === "weekly" ? "No posts this week." : "No posts on this day.",
+    summary: summaryFor(query.view, day, week, today, shown, extracted.engagementTracked),
+    emptyMessage: query.view === "weekly" ? "No posts this week." : emptyDailyMessage(day, today),
     engagementTracked: extracted.engagementTracked,
     engagementLine: extracted.engagementTracked ? "Engagement numbers come from the sheet." : "Engagement not tracked yet",
     totalPosts: extracted.posts.length,
@@ -442,6 +483,8 @@ export function prepareContent(
       waiting: shown.filter((post) => post.status === "waiting").length,
     },
     days,
+    postCounts,
+    calendarMonth: monthOf(day),
     activity: shown.map(activitySentence),
     previousDay: shiftDay(day, -1),
     nextDay: shiftDay(day, 1),

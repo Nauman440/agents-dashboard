@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
+import { ContentCalendar } from "@/components/content-calendar";
 import { ReadMorePost } from "@/components/read-more-post";
 import { DataError } from "@/components/report-ui";
 import { assertRequestAuth } from "@/lib/auth-request";
@@ -105,6 +106,15 @@ function ContentBoard({ prepared }: { prepared: PreparedContent }) {
         />
       </div>
 
+      {weekly ? null : (
+        <ContentCalendar
+          selectedDay={prepared.day}
+          today={prepared.today}
+          month={prepared.calendarMonth}
+          counts={prepared.postCounts}
+        />
+      )}
+
       {weekly ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7" role="navigation" aria-label="Days this week">
           {prepared.days.map((day) => (
@@ -132,9 +142,7 @@ function ContentBoard({ prepared }: { prepared: PreparedContent }) {
         <CountTile label="Engagement" value={prepared.engagementTracked ? "From the sheet" : "Not tracked yet"} />
       </div>
 
-      {prepared.totalPosts === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">No content posts yet.</p>
-      ) : prepared.shown.length === 0 ? (
+      {prepared.shown.length === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">{prepared.emptyMessage}</p>
       ) : (
         <div className="space-y-4">

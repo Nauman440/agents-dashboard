@@ -7,10 +7,13 @@ import {
   engagementLine,
   extractContentPosts,
   imageFromCell,
+  monthGrid,
+  monthTitle,
   parseContentQuery,
   postedUrlFromNotes,
   prepareContent,
   readablePost,
+  shiftMonth,
 } from "@/lib/data/content-queue";
 
 function cells(headers: readonly string[], values: Record<string, string>): string[] {
@@ -101,30 +104,40 @@ describe("content queue", () => {
     assert.equal(activitySentence(extracted.posts[3]!), "Created an Instagram post for Fixture Brand, waiting for approval.");
   });
 
-  it("defaults daily view to the latest day with posts and builds a Monday week", () => {
+  it("defaults daily view to today and builds a Monday week", () => {
     const extracted = extractContentPosts(rows);
     const daily = prepareContent(extracted, parseContentQuery({}), NOW);
-    assert.equal(daily.day, "2026-12-18");
-    assert.equal(daily.heading, "Friday, 18 December");
-    assert.equal(daily.shown.length, 2);
-    assert.equal(daily.counts.waiting, 1);
-    assert.match(daily.summary, /Engagement is not tracked yet/);
+    assert.equal(daily.day, "2026-12-22");
+    assert.equal(daily.heading, "Tuesday, 22 December");
+    assert.equal(daily.shown.length, 0);
+    assert.equal(daily.emptyMessage, "Nothing scheduled for today");
+    assert.match(daily.summary, /Nothing scheduled for today/);
+    const friday = prepareContent(extracted, parseContentQuery({ day: "2026-12-18" }), NOW);
+    assert.equal(friday.heading, "Friday, 18 December");
+    assert.equal(friday.shown.length, 2);
+    assert.equal(friday.counts.waiting, 1);
     const thursday = prepareContent(extracted, parseContentQuery({ day: "2026-12-17" }), NOW);
     assert.equal(thursday.heading, "Thursday, 17 December");
     assert.equal(
       thursday.summary,
       "On Thursday 17 December, the Content Creator made 1 post: 1 on LinkedIn. Engagement is not tracked yet.",
     );
-    const weekly = prepareContent(extracted, parseContentQuery({ view: "weekly" }), NOW);
+    const weekly = prepareContent(extracted, parseContentQuery({ view: "weekly", week: "2026-12-16" }), NOW);
     assert.equal(weekly.week, "2026-12-14");
     assert.equal(weekly.shown.length, 5);
     assert.equal(weekly.days.find((day) => day.label === "Wed")?.total, 2);
     assert.equal(weekly.days.find((day) => day.label === "Thu")?.linkedin, 1);
     assert.equal(contentHref(weekly.query), "/content?view=weekly&week=2026-12-14");
     assert.equal(contentHref(thursday.query), "/content?day=2026-12-17");
-    const empty = prepareContent(extracted, parseContentQuery({ day: "2026-12-22" }), NOW);
-    assert.equal(empty.emptyMessage, "No posts on this day.");
+    const empty = prepareContent(extracted, parseContentQuery({ day: "2026-12-21" }), NOW);
+    assert.equal(empty.emptyMessage, "Nothing scheduled for this day");
     assert.equal(empty.shown.length, 0);
+    assert.equal(daily.postCounts["2026-12-16"], 2);
+    assert.equal(daily.calendarMonth, "2026-12");
+    assert.equal(monthTitle("2026-12"), "December 2026");
+    assert.equal(shiftMonth("2026-12", -1), "2026-11");
+    assert.equal(monthGrid("2026-12")[0], null);
+    assert.equal(monthGrid("2026-12")[1], "2026-12-01");
   });
 
   it("reads engagement columns when the sheet gains them", () => {
