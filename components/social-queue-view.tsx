@@ -25,7 +25,12 @@ function first(value: string | string[] | undefined): string | undefined {
 export async function SocialQueueScreen({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string | string[]; channel?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{
+    stage?: string | string[];
+    channel?: string | string[];
+    niche?: string | string[];
+    q?: string | string[];
+  }>;
 }) {
   await connection();
   await assertRequestAuth();
@@ -33,6 +38,7 @@ export async function SocialQueueScreen({
   const query = parseSocialQuery({
     stage: first(params.stage),
     channel: first(params.channel),
+    niche: first(params.niche),
     q: first(params.q),
   });
   if (!isSheetsSource(process.env.METRICS_SOURCE)) {
@@ -75,6 +81,19 @@ function QueueBoard({ prepared }: { prepared: PreparedQueue }) {
         <p className="mt-3 text-lg font-semibold">{prepared.summary}</p>
       </header>
 
+      <div className="grid gap-3 sm:grid-cols-3" role="navigation" aria-label="Business type">
+        {prepared.nicheCounts.map((niche) => (
+          <FilterButton
+            key={niche.niche}
+            href={socialHref(query, { niche: niche.niche })}
+            active={query.niche === niche.niche}
+            label={niche.label}
+            detail={niche.detail}
+            count={niche.count}
+          />
+        ))}
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" role="navigation" aria-label="Message stage">
         <FilterButton
           href={socialHref(query, { stage: "all" })}
@@ -106,6 +125,7 @@ function QueueBoard({ prepared }: { prepared: PreparedQueue }) {
       </div>
 
       <form action="/social" method="get" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-end">
+        {query.niche !== "all" ? <input type="hidden" name="niche" value={query.niche} /> : null}
         {query.stage !== "all" ? <input type="hidden" name="stage" value={query.stage} /> : null}
         {query.channel !== "all" ? <input type="hidden" name="channel" value={query.channel} /> : null}
         <label className="block flex-1 text-base font-medium">
@@ -125,14 +145,20 @@ function QueueBoard({ prepared }: { prepared: PreparedQueue }) {
       </form>
 
       <p className="text-base">
-        Showing {formatNumber(prepared.shown.length)} of {formatNumber(prepared.total)} messages
+        Showing {formatNumber(prepared.shown.length)} of {formatNumber(prepared.nicheTotal)} messages
       </p>
 
       {prepared.total === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">No social messages yet.</p>
       ) : prepared.shown.length === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">
-          {query.q ? "No messages match your search." : "Nothing in this group yet."}
+          {query.q
+            ? "No messages match your search."
+            : query.niche === "hvac"
+              ? "No HVAC messages in this group yet."
+              : query.niche === "dental"
+                ? "No dental messages in this group yet."
+                : "Nothing in this group yet."}
         </p>
       ) : (
         <div className="space-y-4">
@@ -149,11 +175,13 @@ function FilterButton({
   href,
   active,
   label,
+  detail,
   count,
 }: {
   href: string;
   active: boolean;
   label: string;
+  detail?: string;
   count: number;
 }) {
   return (
@@ -165,6 +193,7 @@ function FilterButton({
       }`}
     >
       <span className="block text-lg font-semibold">{label}</span>
+      {detail ? <span className={`mt-1 block text-sm ${active ? "text-bg/80" : "text-muted"}`}>{detail}</span> : null}
       <span className="mt-2 block font-mono text-3xl tabular-nums">{formatNumber(count)}</span>
     </a>
   );

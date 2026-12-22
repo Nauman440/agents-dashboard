@@ -8,7 +8,12 @@ export const metadata: Metadata = { title: "Social Queue" };
 export default function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string | string[]; channel?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{
+    stage?: string | string[];
+    channel?: string | string[];
+    niche?: string | string[];
+    q?: string | string[];
+  }>;
 }) {
   return (
     <Suspense fallback={<ReportSkeleton />}>

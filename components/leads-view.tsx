@@ -455,7 +455,7 @@ function OutreachRow({ item, asOf, business }: { item: SocialItem; asOf: Date; b
           <span className="text-base text-muted">No profile link</span>
         )}
         {business ? (
-          <a href={socialHref({ stage: "all", channel: "all", q: business })} className="text-base font-semibold underline">
+          <a href={socialHref({ stage: "all", channel: "all", niche: "all", q: business })} className="text-base font-semibold underline">
             Open in Social Queue
           </a>
         ) : null}

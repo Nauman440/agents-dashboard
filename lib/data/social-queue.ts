@@ -23,17 +23,22 @@ export interface SocialItem {
   leadName: string;
 }
 
+export type SocialNiche = "all" | "hvac" | "dental";
+
 export interface SocialQuery {
   stage: SocialStage | "all";
   channel: QueueChannel | "all";
+  niche: SocialNiche;
   q: string;
 }
 
 export interface PreparedQueue {
   query: SocialQuery;
   total: number;
+  nicheTotal: number;
   shown: SocialItem[];
   summary: string;
+  nicheCounts: { niche: SocialNiche; label: string; detail?: string; count: number }[];
   stageCounts: { stage: SocialStage; label: string; count: number }[];
   channelCounts: { channel: "all" | QueueChannel; label: string; count: number }[];
   asOf: string;
@@ -109,11 +114,22 @@ export function nextStepFor(stage: SocialStage, channel: QueueChannel, status: s
   return "Read the status, then decide whether to send the next message.";
 }
 
-export function queueSummary(items: SocialItem[]): string {
-  if (items.length === 0) return "No social messages yet.";
+function nicheWord(niche: SocialNiche): string {
+  if (niche === "hvac") return "HVAC ";
+  if (niche === "dental") return "dental ";
+  return "";
+}
+
+export function queueSummary(items: SocialItem[], niche: SocialNiche = "all"): string {
+  if (items.length === 0) {
+    if (niche === "hvac") return "No HVAC messages yet.";
+    if (niche === "dental") return "No dental messages yet.";
+    return "No social messages yet.";
+  }
   const ready = items.filter((item) => item.stage === "ready").length;
+  const kind = nicheWord(niche);
   if (ready === items.length) {
-    return `${ready} ${ready === 1 ? "message" : "messages"} ready, none sent yet.`;
+    return `${ready} ${kind}${ready === 1 ? "message" : "messages"} ready, none sent yet.`;
   }
   const parts: string[] = [];
   const sent = items.filter((item) => item.stage === "sent").length;
@@ -127,7 +143,23 @@ export function queueSummary(items: SocialItem[]): string {
   if (done) parts.push(`${done} done`);
   const other = items.length - ready - sent - replied - skipped - done;
   if (other) parts.push(`${other} with another status`);
-  return `${parts.join(", ")}.`;
+  const sentence = `${parts.join(", ")}.`;
+  if (niche === "hvac") return `HVAC: ${sentence}`;
+  if (niche === "dental") return `Dental: ${sentence}`;
+  return sentence;
+}
+
+export function nicheFromLeadId(idKey: string): "HVAC" | "Dental" | null {
+  const id = idKey.trim().toLowerCase();
+  if (id.startsWith("hvac-")) return "HVAC";
+  if (id.startsWith("dent-")) return "Dental";
+  return null;
+}
+
+function matchesNiche(item: SocialItem, niche: SocialNiche): boolean {
+  if (niche === "hvac") return item.leadNiche === "HVAC";
+  if (niche === "dental") return item.leadNiche === "Dental";
+  return true;
 }
 
 function channelOf(raw: string): { channel: QueueChannel; label: string } {
@@ -186,20 +218,20 @@ export function extractSocialRecords(
     items.push({
       idKey,
       item: {
-      business,
-      owner: cell(row, ownerIdx),
-      channel: channel.channel,
-      channelLabel: channel.label,
-      profileUrl: asHttpUrl(cell(row, profileIdx)),
-      connectionNote: cell(row, noteIdx),
-      message1: cell(row, firstIdx),
-      message2: cell(row, secondIdx),
-      stage: stage.stage,
-      stageLabel: stage.label,
-      sentAt,
-      nextStep: nextStepFor(stage.stage, channel.channel, status),
-      leadNiche: match?.niche ?? null,
-      leadName: match?.business || business,
+        business,
+        owner: cell(row, ownerIdx),
+        channel: channel.channel,
+        channelLabel: channel.label,
+        profileUrl: asHttpUrl(cell(row, profileIdx)),
+        connectionNote: cell(row, noteIdx),
+        message1: cell(row, firstIdx),
+        message2: cell(row, secondIdx),
+        stage: stage.stage,
+        stageLabel: stage.label,
+        sentAt,
+        nextStep: nextStepFor(stage.stage, channel.channel, status),
+        leadNiche: match?.niche ?? nicheFromLeadId(idKey),
+        leadName: match?.business || business,
       },
     });
   }
@@ -227,7 +259,7 @@ export function attachOutreach(
   }));
 }
 
-export function parseSocialQuery(input: { stage?: string; channel?: string; q?: string }): SocialQuery {
+export function parseSocialQuery(input: { stage?: string; channel?: string; niche?: string; q?: string }): SocialQuery {
   const stage: SocialQuery["stage"] =
     input.stage === "ready" ||
     input.stage === "sent" ||
@@ -239,12 +271,14 @@ export function parseSocialQuery(input: { stage?: string; channel?: string; q?: 
       : "all";
   const channel: SocialQuery["channel"] =
     input.channel === "facebook" || input.channel === "linkedin" ? input.channel : "all";
-  return { stage, channel, q: (input.q ?? "").trim().slice(0, 80) };
+  const niche: SocialQuery["niche"] = input.niche === "hvac" || input.niche === "dental" ? input.niche : "all";
+  return { stage, channel, niche, q: (input.q ?? "").trim().slice(0, 80) };
 }
 
 export function socialHref(query: SocialQuery, patch: Partial<SocialQuery> = {}): string {
   const next = { ...query, ...patch };
   const params = new URLSearchParams();
+  if (next.niche !== "all") params.set("niche", next.niche);
   if (next.stage !== "all") params.set("stage", next.stage);
   if (next.channel !== "all") params.set("channel", next.channel);
   if (next.q) params.set("q", next.q);
@@ -253,8 +287,9 @@ export function socialHref(query: SocialQuery, patch: Partial<SocialQuery> = {})
 }
 
 export function prepareSocialQueue(items: SocialItem[], query: SocialQuery, now = new Date()): PreparedQueue {
-  const channelPool = items.filter((item) => query.channel === "all" || item.channel === query.channel);
-  const stagePool = items.filter((item) => query.stage === "all" || item.stage === query.stage);
+  const nichePool = items.filter((item) => matchesNiche(item, query.niche));
+  const channelPool = nichePool.filter((item) => query.channel === "all" || item.channel === query.channel);
+  const stagePool = nichePool.filter((item) => query.stage === "all" || item.stage === query.stage);
   const shown = channelPool
     .filter((item) => query.stage === "all" || item.stage === query.stage)
     .filter((item) => !query.q || item.business.toLowerCase().includes(query.q.toLowerCase()));
@@ -267,8 +302,24 @@ export function prepareSocialQueue(items: SocialItem[], query: SocialQuery, now 
   return {
     query,
     total: items.length,
+    nicheTotal: nichePool.length,
     shown,
-    summary: queueSummary(items),
+    summary: queueSummary(nichePool, query.niche),
+    nicheCounts: [
+      { niche: "all", label: "All messages", count: items.length },
+      {
+        niche: "hvac",
+        label: "HVAC",
+        detail: "Heating and cooling",
+        count: items.filter((item) => item.leadNiche === "HVAC").length,
+      },
+      {
+        niche: "dental",
+        label: "Dental",
+        detail: "Dental offices",
+        count: items.filter((item) => item.leadNiche === "Dental").length,
+      },
+    ],
     stageCounts,
     channelCounts: [
       { channel: "all", label: "All", count: stagePool.length },

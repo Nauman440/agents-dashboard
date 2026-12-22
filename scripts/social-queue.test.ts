@@ -8,9 +8,12 @@ import {
   extractSocialQueue,
   extractSocialRecords,
   nextStepFor,
+  nicheFromLeadId,
+  parseSocialQuery,
   prepareSocialQueue,
   queueSummary,
   sentPhrase,
+  socialHref,
 } from "@/lib/data/social-queue";
 
 function cells(headers: readonly string[], values: Record<string, string>): string[] {
@@ -96,10 +99,108 @@ describe("social queue", () => {
     assert.equal(classifyStage("Declined", null).stage, "not-interested");
     assert.equal(classifyStage("Needs a human look", null).label, "Needs a human look");
     const items = extractSocialQueue(social, hvac, dental);
-    const facebook = prepareSocialQueue(items, { stage: "all", channel: "facebook", q: "" }, NOW);
+    const facebook = prepareSocialQueue(items, { stage: "all", channel: "facebook", niche: "all", q: "" }, NOW);
     assert.equal(facebook.shown.length, 2);
     assert.equal(facebook.channelCounts.find((item) => item.channel === "linkedin")?.count, 1);
-    const search = prepareSocialQueue(items, { stage: "all", channel: "all", q: "dental" }, NOW);
+    const search = prepareSocialQueue(items, { stage: "all", channel: "all", niche: "all", q: "dental" }, NOW);
     assert.deepEqual(search.shown.map((item) => item.business), ["Fixture Dental"]);
+  });
+
+  it("types a queue row from the lead tabs, then from a verified ID prefix", () => {
+    assert.equal(nicheFromLeadId("HVAC-9"), "HVAC");
+    assert.equal(nicheFromLeadId("dent-9"), "Dental");
+    assert.equal(nicheFromLeadId("OTHER-9"), null);
+    assert.equal(nicheFromLeadId("hvac"), null);
+
+    const unmatched = [
+      [...SOCIAL_HEADERS],
+      cells(SOCIAL_HEADERS, {
+        "Lead ID": "HVAC-9",
+        "Business name": "Prefix Heat",
+        Channel: "Facebook",
+        "Message 1": "Prefix first message",
+      }),
+      cells(SOCIAL_HEADERS, {
+        "Lead ID": "DENT-9",
+        "Business name": "Prefix Dental",
+        Channel: "LinkedIn",
+        "Message 1": "Prefix dental message",
+      }),
+      cells(SOCIAL_HEADERS, {
+        "Lead ID": "OTHER-9",
+        "Business name": "Unknown Type",
+        Channel: "Facebook",
+        "Message 1": "Unknown first message",
+      }),
+    ];
+    const prefixed = extractSocialQueue(unmatched);
+    assert.equal(prefixed[0]?.leadNiche, "HVAC");
+    assert.equal(prefixed[1]?.leadNiche, "Dental");
+    assert.equal(prefixed[2]?.leadNiche, null);
+
+    const crossed = [
+      [...LEAD_HEADERS],
+      cells(LEAD_HEADERS, { "Lead ID": "HVAC-9", "Business name": "Listed As Dental" }),
+    ];
+    const matched = extractSocialQueue(unmatched, [], crossed);
+    assert.equal(matched[0]?.leadNiche, "Dental");
+    assert.equal(matched[0]?.leadName, "Listed As Dental");
+  });
+
+  it("filters social messages by niche and keeps unknown rows under All", () => {
+    const items = extractSocialQueue(
+      [
+        ...social,
+        cells(SOCIAL_HEADERS, {
+          "Lead ID": "HVAC-9",
+          "Business name": "Prefix Heat",
+          Channel: "Facebook",
+          "Message 1": "Prefix first message",
+        }),
+        cells(SOCIAL_HEADERS, {
+          "Lead ID": "OTHER-9",
+          "Business name": "Unknown Type",
+          Channel: "LinkedIn",
+          "Message 1": "Unknown first message",
+        }),
+      ],
+      hvac,
+      dental,
+    );
+    assert.equal(items.find((item) => item.business === "Prefix Heat")?.leadNiche, "HVAC");
+    assert.equal(items.find((item) => item.business === "Unknown Type")?.leadNiche, null);
+
+    const all = prepareSocialQueue(items, parseSocialQuery({}), NOW);
+    assert.equal(all.nicheCounts.find((item) => item.niche === "all")?.count, 5);
+    assert.equal(all.nicheCounts.find((item) => item.niche === "hvac")?.count, 2);
+    assert.equal(all.nicheCounts.find((item) => item.niche === "dental")?.count, 1);
+    assert.equal(all.summary, "3 ready to send, 1 replied, 1 not interested.");
+
+    const hvacOnly = prepareSocialQueue(items, parseSocialQuery({ niche: "hvac" }), NOW);
+    assert.deepEqual(
+      hvacOnly.shown.map((item) => item.business),
+      ["Fixture Heat", "Prefix Heat"],
+    );
+    assert.equal(hvacOnly.summary, "2 HVAC messages ready, none sent yet.");
+    assert.equal(hvacOnly.nicheTotal, 2);
+    assert.equal(hvacOnly.channelCounts.find((item) => item.channel === "facebook")?.count, 1);
+
+    const dentalFacebook = prepareSocialQueue(
+      items,
+      parseSocialQuery({ niche: "dental", channel: "facebook", q: "dental" }),
+      NOW,
+    );
+    assert.deepEqual(
+      dentalFacebook.shown.map((item) => item.business),
+      ["Fixture Dental"],
+    );
+    assert.equal(dentalFacebook.summary, "Dental: 1 replied.");
+    assert.equal(
+      socialHref(parseSocialQuery({ niche: "hvac", channel: "facebook", q: "heat" })),
+      "/social?niche=hvac&channel=facebook&q=heat",
+    );
+    assert.equal(parseSocialQuery({ niche: "HVAC" }).niche, "all");
+    assert.equal(JSON.stringify(items).includes("HVAC-9"), false);
+    assert.equal(JSON.stringify(items).includes("OTHER-9"), false);
   });
 });
