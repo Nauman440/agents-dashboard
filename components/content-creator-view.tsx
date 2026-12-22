@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
+import { ReadMorePost } from "@/components/read-more-post";
 import { DataError } from "@/components/report-ui";
 import { assertRequestAuth } from "@/lib/auth-request";
 import { isSheetsSource } from "@/lib/data";
@@ -8,6 +9,7 @@ import {
   engagementLine,
   parseContentQuery,
   prepareContent,
+  readablePost,
   type ContentPlatform,
   type ContentPost,
   type ContentStatus,
@@ -249,29 +251,8 @@ function PostCard({ post, tracked }: { post: ContentPost; tracked: boolean }) {
           <span className="inline-flex min-h-11 items-center text-base text-muted">No image link</span>
         )}
       </div>
-      <details className="group mt-4 border-t border-line pt-4">
-        <summary className="cursor-pointer list-none rounded-full px-1 py-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark [&::-webkit-details-marker]:hidden">
-          Read post
-          <span className="ml-2 inline-block text-muted group-open:rotate-180" aria-hidden>
-            ▾
-          </span>
-        </summary>
-        <div className="mt-4 space-y-4">
-          <TextBlock label="Post text or slides" text={post.body} empty="No post text yet." />
-          <TextBlock label="Caption" text={post.caption} empty="No caption." />
-          <TextBlock label="Hashtags" text={post.hashtags} empty="No hashtags." />
-        </div>
-      </details>
+      <ReadMorePost readable={readablePost(post)} />
     </article>
-  );
-}
-
-function TextBlock({ label, text, empty }: { label: string; text: string; empty: string }) {
-  return (
-    <div>
-      <h3 className="text-base font-semibold">{label}</h3>
-      <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-muted">{text || empty}</p>
-    </div>
   );
 }
 

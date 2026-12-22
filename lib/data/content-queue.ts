@@ -189,6 +189,46 @@ export function plainPostType(raw: string): string {
   return value || "Post";
 }
 
+export interface ReadablePost {
+  headlineLabel: string | null;
+  headline: string | null;
+  text: string;
+  hashtags: string;
+}
+
+function imageHeadline(body: string): { label: string; text: string } | null {
+  const trimmed = body.trim();
+  if (!trimmed) return null;
+  const labelled = trimmed.match(/^image headline:\s*([\s\S]+)$/i);
+  if (labelled?.[1]?.trim()) return { label: "Image headline", text: labelled[1].trim() };
+  return { label: "On the image", text: trimmed };
+}
+
+export function readablePost(post: Pick<ContentPost, "platform" | "body" | "caption" | "hashtags">): ReadablePost {
+  const hashtags = post.hashtags.trim();
+  if (post.platform === "instagram") {
+    const headline = imageHeadline(post.body);
+    return {
+      headlineLabel: headline?.label ?? null,
+      headline: headline?.text ?? null,
+      text: post.caption.trim() || (headline ? "" : post.body.trim()),
+      hashtags,
+    };
+  }
+  return {
+    headlineLabel: null,
+    headline: null,
+    text: post.body.trim() || post.caption.trim(),
+    hashtags,
+  };
+}
+
+export function postLooksLong(readable: ReadablePost): boolean {
+  const combined = [readable.headline, readable.text, readable.hashtags].filter(Boolean).join("\n\n");
+  if (!combined) return false;
+  return combined.split(/\n/).length > 4 || combined.length > 280;
+}
+
 function approvedOf(raw: string): boolean | null {
   const value = raw.trim().toLowerCase();
   if (!value) return null;

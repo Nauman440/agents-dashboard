@@ -10,6 +10,7 @@ import {
   parseContentQuery,
   postedUrlFromNotes,
   prepareContent,
+  readablePost,
 } from "@/lib/data/content-queue";
 
 function cells(headers: readonly string[], values: Record<string, string>): string[] {
@@ -143,5 +144,21 @@ describe("content queue", () => {
     assert.equal(extracted.engagementTracked, true);
     assert.equal(extracted.posts[0]?.engagement.likes, 12);
     assert.equal(engagementLine(extracted.posts[0]!, true), "12 likes, 3 comments");
+  });
+
+  it("shows LinkedIn text and Instagram caption with the image headline", () => {
+    const extracted = extractContentPosts(rows);
+    assert.deepEqual(readablePost(extracted.posts[0]!), {
+      headlineLabel: null,
+      headline: null,
+      text: "Fixture LinkedIn text",
+      hashtags: "#Fixture",
+    });
+    assert.deepEqual(readablePost(extracted.posts[1]!), {
+      headlineLabel: "Image headline",
+      headline: "Fixture",
+      text: "Fixture Instagram caption",
+      hashtags: "#fixture",
+    });
   });
 });
