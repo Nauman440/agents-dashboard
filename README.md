@@ -1,12 +1,13 @@
 # Agent Report
 
-Performance report for the bots Nauman runs at HVAC Digitals and Morosoft. It can read a private Google Sheet, or stay on the built-in sample history. Overview, Agents, and Pipeline send counts only. The Leads page, behind the same password, lists each business and its contact details. That page is `Cache-Control: private, no-store` so the CDN does not keep the rows.
+Performance report for the bots Nauman runs at HVAC Digitals and Morosoft. It can read a private Google Sheet, or stay on the built-in sample history. Overview, Agents, and Pipeline send counts only. The Leads page, the Social Queue, and the Content Creator screen, behind the same password, show the working details. Those pages are `Cache-Control: private, no-store` so the CDN does not keep the rows.
 
 The views:
 
 - **Overview** — lead, teardown, outreach, and post counts, plus breakdowns the sheet can support.
 - **Leads** — every HVAC and dental business, with a type filter in the URL (`/leads?niche=hvac`).
 - **Social Queue** — Facebook and LinkedIn messages from `Social_Queue`, with the words to copy (`/social`).
+- **Content Creator** — daily and weekly LinkedIn and Instagram posts from `Content_Queue`, with live post links (`/content`).
 - **Agents** — Prospector, Auditor, Outreach, LinkedIn Outreach, Instagram HVAC, and Content Creator read a mapped tab. Rocket and Developer have no tab, so they show an empty state.
 - **Pipeline** — the same counts as a funnel. The Pipeline sheet itself is separate and shows “no data yet” while it is empty.
 
@@ -90,7 +91,7 @@ A teardown is ready when `Teardown link` is non-empty or `Status` is `Teardown r
 
 Replies and meetings have no column, so those cards say “Not tracked yet”.
 
-These lead columns are never copied out of the sheet: Lead ID, Business name, Owner name, Email, Phone, Website, City, Reviews, Rating, Maps rank, Site issues, Score reason, First line, Next step, Rep, LinkedIn URL, Facebook page, Facebook last post, Instagram account, Instagram last post, Platform, Locations, Offer, Platform evidence, Locations source. The same rule covers email subjects and bodies, social messages and profile URLs, and post text, captions, hashtags, and image specs.
+These lead columns are never copied out of the sheet onto Overview, Agents, or Pipeline: Lead ID, Business name, Owner name, Email, Phone, Website, City, Reviews, Rating, Maps rank, Site issues, Score reason, First line, Next step, Rep, LinkedIn URL, Facebook page, Facebook last post, Instagram account, Instagram last post, Platform, Locations, Offer, Platform evidence, Locations source. The same count-only rule covers email subjects and bodies, social messages and profile URLs, and post text, captions, hashtags, and image specs. The password-protected Leads, Social Queue, and Content Creator pages may show those working details.
 
 ## JSON source
 

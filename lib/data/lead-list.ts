@@ -496,7 +496,7 @@ export function prepareLeads<T extends LeadDetail>(
 }
 
 export function cacheControlFor(pathname: string): Record<string, string> | null {
-  if (pathname !== "/leads" && pathname !== "/social") return null;
+  if (pathname !== "/leads" && pathname !== "/social" && pathname !== "/content") return null;
   return {
     "Cache-Control": "private, no-store",
     "CDN-Cache-Control": "no-store",

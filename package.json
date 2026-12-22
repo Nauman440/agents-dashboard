@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "verify:sample": "tsx --test scripts/verify-sample.ts",
-    "test": "tsx --test scripts/verify-sample.ts scripts/sheet-aggregate.test.ts scripts/auth.test.ts scripts/lead-list.test.ts scripts/social-queue.test.ts"
+    "test": "tsx --test scripts/verify-sample.ts scripts/sheet-aggregate.test.ts scripts/auth.test.ts scripts/lead-list.test.ts scripts/social-queue.test.ts scripts/content-queue.test.ts"
   },
   "dependencies": {
     "next": "16.5.3",

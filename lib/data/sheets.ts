@@ -1,6 +1,7 @@
 import { createSign } from "node:crypto";
 import { cacheLife } from "next/cache";
 import { aggregateWorkbook, gridsFromValueRanges, toSafeWorkbook, type SheetSnapshot } from "@/lib/data/sheet-aggregate";
+import { extractContentPosts, type ContentPost } from "@/lib/data/content-queue";
 import { extractLeadRecords, type LeadDetail } from "@/lib/data/lead-list";
 import { attachOutreach, extractSocialRecords, type SocialItem } from "@/lib/data/social-queue";
 import { sheetRanges } from "@/lib/data/sheet-config";
@@ -100,6 +101,7 @@ async function readCachedSheet(spreadsheetId: string): Promise<{
   workbook: ReturnType<typeof toSafeWorkbook>;
   leads: ReturnType<typeof attachOutreach>;
   social: SocialItem[];
+  content: { posts: ContentPost[]; engagementTracked: boolean };
 }> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
@@ -110,6 +112,7 @@ async function readCachedSheet(spreadsheetId: string): Promise<{
     workbook: toSafeWorkbook(grids),
     leads: attachOutreach(leadRecords, socialRecords),
     social: socialRecords.map((record) => record.item),
+    content: extractContentPosts(grids.content),
   };
 }
 
@@ -128,6 +131,16 @@ export async function loadSocialQueue(env: Env): Promise<SocialItem[]> {
   try {
     const cached = await readCachedSheet(spreadsheetId);
     return cached.social;
+  } catch (error) {
+    throw new Error(safeSheetError(error));
+  }
+}
+
+export async function loadContentQueue(env: Env): Promise<{ posts: ContentPost[]; engagementTracked: boolean }> {
+  const spreadsheetId = assertSheetsEnv(env);
+  try {
+    const cached = await readCachedSheet(spreadsheetId);
+    return cached.content;
   } catch (error) {
     throw new Error(safeSheetError(error));
   }

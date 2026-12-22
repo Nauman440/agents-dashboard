@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/", label: "Overview" },
   { href: "/leads", label: "Leads" },
   { href: "/social", label: "Social Queue" },
+  { href: "/content", label: "Content Creator" },
   { href: "/agents", label: "Agents" },
   { href: "/pipeline", label: "Pipeline" },
 ];
@@ -30,7 +31,7 @@ export function NavLinks({ orientation }: { orientation: "row" | "col" }) {
       {LINKS.map((link) => {
         const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
         const query = new URLSearchParams();
-        if (link.href !== "/leads" && link.href !== "/social") query.set("range", range);
+        if (link.href !== "/leads" && link.href !== "/social" && link.href !== "/content") query.set("range", range);
         if (link.href === "/agents" && agent) query.set("agent", agent);
         if (link.href === "/leads" && (params.get("niche") === "hvac" || params.get("niche") === "dental")) {
           query.set("niche", params.get("niche") ?? "");
