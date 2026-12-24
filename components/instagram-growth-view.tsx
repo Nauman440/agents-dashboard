@@ -103,7 +103,12 @@ function InstagramBoard({ prepared }: { prepared: PreparedInstagram }) {
           today={prepared.today}
           month={prepared.calendarMonth}
           counts={prepared.activityCounts}
-          hrefForDay={(day) => instagramHref(query, { view: "daily", day })}
+          dayPath="/instagram"
+          dayQuery={{
+            ...(query.status !== "all" ? { status: query.status } : {}),
+            ...(query.state ? { state: query.state } : {}),
+            ...(query.q ? { q: query.q } : {}),
+          }}
           countNoun="log"
           hint="Days with Instagram activity show a count. Tap a day to open it."
         />
