@@ -81,13 +81,20 @@ describe("instagram growth", () => {
     assert.equal(accounts[0]?.profileUrl, "https://instagram.com/fixtureair");
     const today = prepareInstagram({ accounts, stats: [] }, parseInstagramQuery({}), NOW);
     assert.equal(today.day, "2026-12-24");
-    assert.equal(today.emptyMessage, "Nothing logged for today.");
+    assert.equal(today.emptyMessage, "Nothing logged for today yet");
+    assert.equal(today.summary, "Nothing logged for today yet");
+    assert.equal(today.yesterday, "2026-12-23");
     assert.equal(today.totals.accounts, 2);
-    assert.equal(today.totals.followed, 1);
+    assert.equal(today.totals.followedTotal, 1);
+    assert.equal(today.totals.followedWaitingComment, 0);
     assert.equal(today.totals.waiting, 1);
+    assert.equal(today.statusCounts.find((item) => item.status === "queued")?.label, "Waiting for the bot to follow");
     const wednesday = prepareInstagram({ accounts, stats: [] }, parseInstagramQuery({ day: "2026-12-23" }), NOW);
     assert.equal(wednesday.events.length, 3);
-    assert.match(wednesday.summary, /followed 1 account and commented on 1 post/);
+    assert.equal(
+      wednesday.summary,
+      "On Wednesday 23 December, the Instagram bot followed 1 new HVAC company, liked and commented on 1 post and added 1 new company to its list.",
+    );
     assert.equal(wednesday.added.length, 1);
     const texas = prepareInstagram({ accounts, stats: [] }, parseInstagramQuery({ state: "TX", status: "queued" }), NOW);
     assert.deepEqual(

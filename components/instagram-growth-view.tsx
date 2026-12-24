@@ -5,7 +5,6 @@ import { DataError } from "@/components/report-ui";
 import { assertRequestAuth } from "@/lib/auth-request";
 import { isSheetsSource } from "@/lib/data";
 import {
-  eventSentence,
   instagramHref,
   parseInstagramQuery,
   prepareInstagram,
@@ -72,47 +71,65 @@ function SheetRequired() {
 function InstagramBoard({ prepared }: { prepared: PreparedInstagram }) {
   const { query } = prepared;
   const weekly = query.view === "weekly";
+  const followed = prepared.events.filter((event) => event.action === "followed");
+  const liked = prepared.events.filter((event) => event.action === "liked");
+  const commented = prepared.events.filter((event) => event.action === "commented");
+  const skipped = prepared.events.filter((event) => event.action === "skipped");
   return (
     <div className="space-y-6">
       <header className="max-w-3xl">
         <h1 className="font-display text-4xl tracking-tight sm:text-5xl">Instagram Growth</h1>
         <p className="mt-3 text-base leading-7 text-muted sm:text-lg">
-          This is the Instagram work: who was followed, which posts got a comment, and who is still waiting.
+          Pick a day to see what the Instagram bot did: who it followed, which posts it commented on, and who was added to the list.
         </p>
-        <p className="mt-3 text-lg font-semibold">{prepared.summary}</p>
+        <p className="mt-3 text-lg font-semibold leading-8">{prepared.summary}</p>
         <p className="mt-2 text-sm text-muted">Days follow Pakistan time. Action times are US Central.</p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2" role="navigation" aria-label="Daily or weekly">
-        <ViewButton href={instagramHref(query, { view: "daily", day: prepared.day })} active={!weekly} label="Daily" detail="One day at a time" />
-        <ViewButton href={instagramHref(query, { view: "weekly", week: prepared.week })} active={weekly} label="Weekly" detail="Monday to Sunday" />
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          <NavButton href={instagramHref(query, weekly ? { week: prepared.previousWeek } : { day: prepared.previousDay })} label={weekly ? "Previous week" : "Previous day"} />
-          <NavButton href={instagramHref(query, weekly ? { week: prepared.nextWeek } : { day: prepared.nextDay })} label={weekly ? "Next week" : "Next day"} />
+      {weekly ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap gap-2">
+            <NavButton href={instagramHref(query, { week: prepared.previousWeek })} label="Previous week" />
+            <NavButton href={instagramHref(query, { week: prepared.nextWeek })} label="Next week" />
+          </div>
+          <p className="text-2xl font-semibold">{prepared.heading}</p>
+          <NavButton href={instagramHref(query, { view: "daily", day: prepared.today })} label="Back to today" />
         </div>
-        <p className="text-2xl font-semibold">{prepared.heading}</p>
-        <NavButton href={instagramHref(query, weekly ? { week: prepared.thisWeek } : { day: prepared.today })} label={weekly ? "This week" : "Today"} />
-      </div>
-
-      {weekly ? null : (
-        <ContentCalendar
-          selectedDay={prepared.day}
-          today={prepared.today}
-          month={prepared.calendarMonth}
-          counts={prepared.activityCounts}
-          dayPath="/instagram"
-          dayQuery={{
-            ...(query.status !== "all" ? { status: query.status } : {}),
-            ...(query.state ? { state: query.state } : {}),
-            ...(query.q ? { q: query.q } : {}),
-          }}
-          countNoun="log"
-          hint="Days with Instagram activity show a count. Tap a day to open it."
-        />
+      ) : (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2" role="navigation" aria-label="Choose a day">
+            <ViewButton href={instagramHref(query, { view: "daily", day: prepared.today })} active={prepared.day === prepared.today} label="Today" detail="What happened today" />
+            <ViewButton href={instagramHref(query, { view: "daily", day: prepared.yesterday })} active={prepared.day === prepared.yesterday} label="Yesterday" detail="What happened yesterday" />
+          </div>
+          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-2">
+              <NavButton href={instagramHref(query, { day: prepared.previousDay })} label="Previous day" />
+              <NavButton href={instagramHref(query, { day: prepared.nextDay })} label="Next day" />
+            </div>
+            <p className="text-2xl font-semibold">{prepared.heading}</p>
+          </div>
+          <ContentCalendar
+            selectedDay={prepared.day}
+            today={prepared.today}
+            month={prepared.calendarMonth}
+            counts={prepared.activityCounts}
+            dayPath="/instagram"
+            dayQuery={{
+              ...(query.status !== "all" ? { status: query.status } : {}),
+              ...(query.state ? { state: query.state } : {}),
+              ...(query.q ? { q: query.q } : {}),
+            }}
+            countNoun="log"
+            hint="Days with Instagram activity show a count. Tap a day to open it."
+          />
+        </div>
       )}
+
+      <p className="text-base">
+        <a href={instagramHref(query, weekly ? { view: "daily", day: prepared.day } : { view: "weekly", week: prepared.week })} className="font-semibold underline">
+          {weekly ? "Back to the day report" : "See the whole week"}
+        </a>
+      </p>
 
       {weekly ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7" role="navigation" aria-label="Days this week">
@@ -131,14 +148,51 @@ function InstagramBoard({ prepared }: { prepared: PreparedInstagram }) {
         </div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <CountTile label="Accounts on the list" value={formatNumber(prepared.totals.accounts)} />
-        <CountTile label="Followed" value={formatNumber(prepared.totals.followed)} />
-        <CountTile label="Commented" value={formatNumber(prepared.totals.commented)} />
-        <CountTile label="Waiting to be followed" value={formatNumber(prepared.totals.waiting)} />
-        <CountTile label="Skipped" value={formatNumber(prepared.totals.skipped)} />
-        <CountTile label="Followers" value={prepared.followersLine} />
-      </div>
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold">What the bot did</h2>
+        {prepared.events.length === 0 && prepared.added.length === 0 ? (
+          <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">{prepared.emptyMessage}</p>
+        ) : (
+          <>
+            <ActionGroup title="Followed" events={followed} empty="No companies were followed." />
+            <ActionGroup title="Liked" events={liked} empty="No posts were liked." />
+            <ActionGroup title="Commented" events={commented} empty="No posts were commented on." showComment />
+            <ActionGroup title="Skipped" events={skipped} empty="No companies were skipped." />
+            <div className="space-y-3">
+              <h3 className="text-xl font-semibold">Added to list</h3>
+              {prepared.added.length === 0 ? (
+                <p className="rounded-2xl border border-line bg-surface p-5 text-base">No companies were added to the list.</p>
+              ) : (
+                prepared.added.map((account) => (
+                  <article key={`${account.business}-${account.handle}`} className="rounded-2xl border border-line bg-surface p-5">
+                    <p className="text-lg font-semibold">{account.business || "Unnamed business"}</p>
+                    <p className="mt-1 text-base text-muted">
+                      {account.handle || "No Instagram handle"}
+                      {placeOf(account) ? ` · ${placeOf(account)}` : ""}
+                    </p>
+                  </article>
+                ))
+              )}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-2xl font-semibold">Where the list stands</h2>
+        <p className="text-base leading-7 text-muted">
+          These counts are for the whole list, not just the day above. “Followed in total” includes companies that were later commented on. “Followed, comment still to come” is only the companies that have been followed and do not have a comment yet.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <CountTile label="Companies on the list" value={formatNumber(prepared.totals.accounts)} />
+          <CountTile label="Commented on" value={formatNumber(prepared.totals.commented)} />
+          <CountTile label="Followed, comment still to come" value={formatNumber(prepared.totals.followedWaitingComment)} />
+          <CountTile label="Followed in total" value={formatNumber(prepared.totals.followedTotal)} />
+          <CountTile label="Waiting for the bot to follow" value={formatNumber(prepared.totals.waiting)} />
+          <CountTile label="Skipped" value={formatNumber(prepared.totals.skipped)} />
+          <CountTile label="Followers" value={prepared.followersLine} />
+        </div>
+      </section>
 
       {prepared.followersTracked ? (
         <section className="rounded-2xl border border-line bg-surface p-5">
@@ -154,43 +208,10 @@ function InstagramBoard({ prepared }: { prepared: PreparedInstagram }) {
       ) : null}
 
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold">What happened</h2>
-        {prepared.events.length === 0 ? (
-          <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">{prepared.emptyMessage}</p>
-        ) : (
-          prepared.events.map((event, index) => (
-            <article key={`${event.business}-${event.action}-${index}`} className="rounded-2xl border border-line bg-surface p-5">
-              <p className="text-lg font-semibold">{eventSentence(event, event.business)}</p>
-              <p className="mt-2 text-base text-muted">
-                {event.handle}
-                {event.timeLabel ? ` · ${event.timeLabel}` : ""}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                {event.postUrl ? <ActionLink href={event.postUrl} label="View post" /> : null}
-                {event.profileUrl ? <ActionLink href={event.profileUrl} label="View profile" /> : null}
-              </div>
-            </article>
-          ))
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-2xl font-semibold">Added to the list</h2>
-        {prepared.added.length === 0 ? (
-          <p className="rounded-2xl border border-line bg-surface p-6 text-base leading-7">No accounts were added in this period.</p>
-        ) : (
-          <ul className="space-y-2">
-            {prepared.added.map((account) => (
-              <li key={`${account.business}-${account.handle}`} className="rounded-2xl border border-line bg-surface px-5 py-4 text-base">
-                {account.business || "Unnamed business"} {account.handle}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="space-y-4">
         <h2 className="text-2xl font-semibold">All accounts</h2>
+        <p className="text-base leading-7 text-muted">
+          Commented means the bot already left a comment. Followed, comment still to come means the follow is done and the comment is next. Waiting for the bot to follow means the company is on the list and has not been followed yet.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" role="navigation" aria-label="Instagram status">
           {prepared.statusCounts.map((item) => (
             <a
@@ -249,8 +270,50 @@ function InstagramBoard({ prepared }: { prepared: PreparedInstagram }) {
   );
 }
 
+function placeOf(account: { city: string; state: string }): string {
+  return [account.city, account.state].filter(Boolean).join(", ");
+}
+
+function ActionGroup({
+  title,
+  events,
+  empty,
+  showComment = false,
+}: {
+  title: string;
+  events: PreparedInstagram["events"];
+  empty: string;
+  showComment?: boolean;
+}) {
+  return (
+    <div className="space-y-3">
+      <h3 className="text-xl font-semibold">{title}</h3>
+      {events.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-surface p-5 text-base">{empty}</p>
+      ) : (
+        events.map((event, index) => (
+          <article key={`${event.business}-${event.action}-${index}`} className="rounded-2xl border border-line bg-surface p-5">
+            <p className="text-lg font-semibold">{event.business || "Unnamed business"}</p>
+            <p className="mt-1 text-base text-muted">
+              {event.handle || "No Instagram handle"}
+              {placeOf(event) ? ` · ${placeOf(event)}` : ""}
+              {event.timeLabel ? ` · ${event.timeLabel}` : ""}
+            </p>
+            {showComment && event.comment ? <p className="mt-3 text-base leading-7">“{event.comment}”</p> : null}
+            {event.action === "skipped" ? <p className="mt-3 text-base leading-7">The profile could not be opened.</p> : null}
+            <div className="mt-4 flex flex-wrap gap-3">
+              {event.postUrl ? <ActionLink href={event.postUrl} label="View post" /> : null}
+              {event.profileUrl ? <ActionLink href={event.profileUrl} label="View profile" /> : null}
+            </div>
+          </article>
+        ))
+      )}
+    </div>
+  );
+}
+
 function AccountCard({ account }: { account: InstagramAccount }) {
-  const place = [account.city, account.state].filter(Boolean).join(", ");
+  const place = placeOf(account);
   return (
     <article className="rounded-2xl border border-line bg-surface p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

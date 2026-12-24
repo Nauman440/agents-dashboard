@@ -60,6 +60,7 @@ export interface PreparedInstagram {
   day: string;
   week: string;
   today: string;
+  yesterday: string;
   thisWeek: string;
   heading: string;
   summary: string;
@@ -68,7 +69,8 @@ export interface PreparedInstagram {
   activityCounts: Record<string, number>;
   totals: {
     accounts: number;
-    followed: number;
+    followedTotal: number;
+    followedWaitingComment: number;
     commented: number;
     waiting: number;
     skipped: number;
@@ -76,7 +78,7 @@ export interface PreparedInstagram {
   followersTracked: boolean;
   followersLine: string;
   stats: InstagramStatsPoint[];
-  events: Array<InstagramEvent & { business: string; handle: string; profileUrl: string | null }>;
+  events: Array<InstagramEvent & { business: string; handle: string; profileUrl: string | null; city: string; state: string }>;
   added: InstagramAccount[];
   accounts: InstagramAccount[];
   statusCounts: { status: InstagramStatusFilter; label: string; count: number }[];
@@ -128,8 +130,8 @@ function dayInSentence(key: string): string {
 function statusOf(raw: string): { status: InstagramStatus; label: string } {
   const value = raw.trim().toLowerCase();
   if (value.includes("comment")) return { status: "commented", label: "Commented" };
-  if (value.includes("follow")) return { status: "followed", label: "Followed, comment next" };
-  if (value.includes("queue") || value.includes("wait")) return { status: "queued", label: "Waiting" };
+  if (value.includes("follow")) return { status: "followed", label: "Followed, comment still to come" };
+  if (value.includes("queue") || value.includes("wait")) return { status: "queued", label: "Waiting for the bot to follow" };
   if (value.includes("skip")) return { status: "skipped", label: "Skipped" };
   if (!value) return { status: "other", label: "Status not set" };
   return { status: "other", label: raw.trim() };
@@ -401,21 +403,41 @@ function inWeek(day: string, monday: string): boolean {
   return day >= monday && day <= shiftDay(monday, 6);
 }
 
-function summaryFor(view: InstagramView, day: string, week: string, today: string, events: InstagramEvent[]): string {
+function joinClauses(parts: string[]): string {
+  if (parts.length === 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+function summaryFor(
+  view: InstagramView,
+  day: string,
+  week: string,
+  today: string,
+  events: InstagramEvent[],
+  addedCount: number,
+): string {
   const followed = events.filter((event) => event.action === "followed").length;
+  const liked = events.filter((event) => event.action === "liked").length;
   const commented = events.filter((event) => event.action === "commented").length;
   const skipped = events.filter((event) => event.action === "skipped").length;
-  if (followed + commented + skipped === 0) {
-    if (view === "weekly") return "Nothing logged this week.";
-    return day === today ? "Nothing logged for today." : "Nothing logged for this day.";
+  if (followed + liked + commented + skipped + addedCount === 0) {
+    if (view === "weekly") return "The Instagram bot did nothing this week.";
+    return day === today ? "Nothing logged for today yet" : "The Instagram bot did nothing on this day";
   }
   const parts: string[] = [];
-  if (followed) parts.push(`followed ${followed} ${followed === 1 ? "account" : "accounts"}`);
-  if (commented) parts.push(`commented on ${commented} ${commented === 1 ? "post" : "posts"}`);
-  if (skipped) parts.push(`skipped ${skipped} ${skipped === 1 ? "account" : "accounts"}`);
+  if (followed) parts.push(`followed ${followed} new HVAC ${followed === 1 ? "company" : "companies"}`);
+  if (liked && commented && liked === commented) {
+    parts.push(`liked and commented on ${commented} ${commented === 1 ? "post" : "posts"}`);
+  } else {
+    if (liked) parts.push(`liked ${liked} ${liked === 1 ? "post" : "posts"}`);
+    if (commented) parts.push(`commented on ${commented} ${commented === 1 ? "post" : "posts"}`);
+  }
+  if (addedCount) parts.push(`added ${addedCount} new ${addedCount === 1 ? "company" : "companies"} to its list`);
   const lead = view === "weekly" ? `In the week of ${dayInWords(week).replace(",", "")}` : `On ${dayInSentence(day)}`;
-  if (parts.length === 1) return `${lead}, the Instagram bot ${parts[0]}.`;
-  return `${lead}, the Instagram bot ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}.`;
+  const sentences = parts.length ? [`${lead}, the Instagram bot ${joinClauses(parts)}.`] : [];
+  if (skipped === 1) sentences.push("1 account was skipped because its profile was unavailable.");
+  if (skipped > 1) sentences.push(`${skipped} accounts were skipped because their profiles were unavailable.`);
+  return sentences.join(" ");
 }
 
 export function prepareInstagram(
@@ -424,6 +446,7 @@ export function prepareInstagram(
   now = new Date(),
 ): PreparedInstagram {
   const today = dayKey(now, OWNER_TIME_ZONE);
+  const yesterday = shiftDay(today, -1);
   const thisWeek = mondayOf(today);
   const day = query.day ?? today;
   const week = query.week ?? mondayOf(day);
@@ -438,6 +461,8 @@ export function prepareInstagram(
           business: account.business,
           handle: account.handle,
           profileUrl: account.profileUrl,
+          city: account.city,
+          state: account.state,
         })),
     )
     .sort((a, b) => (a.sortAt ?? "").localeCompare(b.sortAt ?? "") || a.business.localeCompare(b.business));
@@ -454,16 +479,22 @@ export function prepareInstagram(
     day,
     week,
     today,
+    yesterday,
     thisWeek,
     heading: query.view === "weekly" ? `Week of ${dayInWords(week).replace(/^[^,]+, /, "")}` : dayInWords(day),
-    summary: summaryFor(query.view, day, week, today, events),
+    summary: summaryFor(query.view, day, week, today, events, added.length),
     emptyMessage:
-      query.view === "weekly" ? "Nothing logged this week." : day === today ? "Nothing logged for today." : "Nothing logged for this day.",
+      query.view === "weekly"
+        ? "The Instagram bot did nothing this week."
+        : day === today
+          ? "Nothing logged for today yet"
+          : "The Instagram bot did nothing on this day",
     calendarMonth: monthOf(day),
     activityCounts: countByDay(data.accounts),
     totals: {
       accounts: data.accounts.length,
-      followed: data.accounts.filter((account) => account.status === "followed" || account.status === "commented").length,
+      followedTotal: data.accounts.filter((account) => account.status === "followed" || account.status === "commented").length,
+      followedWaitingComment: data.accounts.filter((account) => account.status === "followed").length,
       commented: data.accounts.filter((account) => account.status === "commented").length,
       waiting: data.accounts.filter((account) => account.status === "queued").length,
       skipped: data.accounts.filter((account) => account.status === "skipped").length,
@@ -477,8 +508,8 @@ export function prepareInstagram(
     statusCounts: [
       { status: "all", label: "All", count: data.accounts.length },
       { status: "commented", label: "Commented", count: data.accounts.filter((account) => account.status === "commented").length },
-      { status: "followed", label: "Followed", count: data.accounts.filter((account) => account.status === "followed").length },
-      { status: "queued", label: "Waiting", count: data.accounts.filter((account) => account.status === "queued").length },
+      { status: "followed", label: "Followed, comment still to come", count: data.accounts.filter((account) => account.status === "followed").length },
+      { status: "queued", label: "Waiting for the bot to follow", count: data.accounts.filter((account) => account.status === "queued").length },
       { status: "skipped", label: "Skipped", count: data.accounts.filter((account) => account.status === "skipped").length },
     ],
     stateCounts: [
