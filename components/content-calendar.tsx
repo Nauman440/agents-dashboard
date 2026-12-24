@@ -10,11 +10,17 @@ export function ContentCalendar({
   today,
   month,
   counts,
+  hrefForDay,
+  countNoun = "post",
+  hint = "Days with posts show a count. Tap a day to open it.",
 }: {
   selectedDay: string;
   today: string;
   month: string;
   counts: Record<string, number>;
+  hrefForDay?: (day: string) => string;
+  countNoun?: string;
+  hint?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [visibleMonth, setVisibleMonth] = useState(month);
@@ -66,9 +72,9 @@ export function ContentCalendar({
               return (
                 <a
                   key={day}
-                  href={contentHref({ view: "daily", day, week: null })}
+                  href={hrefForDay ? hrefForDay(day) : contentHref({ view: "daily", day, week: null })}
                   aria-current={selected ? "date" : undefined}
-                  aria-label={`${day}${count ? `, ${count} ${count === 1 ? "post" : "posts"}` : ", no posts"}`}
+                  aria-label={`${day}${count ? `, ${count} ${count === 1 ? countNoun : `${countNoun}s`}` : `, no ${countNoun}s`}`}
                   className={`flex min-h-12 flex-col items-center justify-center rounded-xl px-1 py-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mark ${
                     selected ? "bg-ink text-bg" : "bg-bg text-ink hover:border-ink/40"
                   } ${isToday && !selected ? "ring-2 ring-mark" : ""}`}
@@ -76,7 +82,7 @@ export function ContentCalendar({
                   <span>{Number(day.slice(8))}</span>
                   {count > 0 ? (
                     <span className={`mt-1 text-xs ${selected ? "text-bg/80" : "text-muted"}`}>
-                      {count} {count === 1 ? "post" : "posts"}
+                      {count} {count === 1 ? countNoun : `${countNoun}s`}
                     </span>
                   ) : (
                     <span className="mt-1 h-4" aria-hidden />
@@ -85,7 +91,7 @@ export function ContentCalendar({
               );
             })}
           </div>
-          <p className="mt-3 text-sm text-muted">Days with posts show a count. Tap a day to open it.</p>
+          <p className="mt-3 text-sm text-muted">{hint}</p>
         </div>
       ) : null}
     </div>

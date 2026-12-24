@@ -2,6 +2,13 @@ import { createSign } from "node:crypto";
 import { cacheLife } from "next/cache";
 import { aggregateWorkbook, gridsFromValueRanges, toSafeWorkbook, type SheetSnapshot } from "@/lib/data/sheet-aggregate";
 import { extractContentPosts, type ContentPost } from "@/lib/data/content-queue";
+import {
+  extractInstagramAccounts,
+  extractInstagramStats,
+  instagramSpreadsheetId,
+  type InstagramAccount,
+  type InstagramStatsPoint,
+} from "@/lib/data/instagram-growth";
 import { extractLeadRecords, type LeadDetail } from "@/lib/data/lead-list";
 import { attachOutreach, extractSocialRecords, type SocialItem } from "@/lib/data/social-queue";
 import { sheetRanges } from "@/lib/data/sheet-config";
@@ -131,6 +138,58 @@ export async function loadSocialQueue(env: Env): Promise<SocialItem[]> {
   try {
     const cached = await readCachedSheet(spreadsheetId);
     return cached.social;
+  } catch (error) {
+    throw new Error(safeSheetError(error));
+  }
+}
+
+async function fetchInstagramWorkbook(spreadsheetId: string): Promise<{
+  accounts: InstagramAccount[];
+  stats: InstagramStatsPoint[];
+}> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+  const account = readServiceAccount(process.env);
+  const token = await serviceAccountToken(account.email, account.privateKey);
+  const metaResponse = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+  );
+  if (!metaResponse.ok) throw sheetError(metaResponse.status);
+  const meta = (await metaResponse.json()) as { sheets?: { properties?: { title?: string } }[] };
+  const titles = (meta.sheets ?? []).map((sheet) => sheet.properties?.title ?? "").filter(Boolean);
+  const prospects = titles.find((title) => title === "Instagram_Prospects") ?? titles[0];
+  if (!prospects) throw new Error("The Instagram sheet has no tabs to read.");
+  const statsTitle = titles.find((title) => /instagram.?stats/i.test(title) || /stats/i.test(title));
+  const ranges = [`'${prospects.replace(/'/g, "''")}'!A1:ZZ`];
+  if (statsTitle) ranges.push(`'${statsTitle.replace(/'/g, "''")}'!A1:ZZ`);
+  const endpoint = new URL(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet`,
+  );
+  for (const range of ranges) endpoint.searchParams.append("ranges", range);
+  endpoint.searchParams.set("majorDimension", "ROWS");
+  endpoint.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
+  endpoint.searchParams.set("dateTimeRenderOption", "FORMATTED_STRING");
+  const response = await fetch(endpoint, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw sheetError(response.status);
+  const payload = (await response.json()) as { valueRanges?: { values?: string[][] }[] };
+  const grids = payload.valueRanges ?? [];
+  return {
+    accounts: extractInstagramAccounts(grids[0]?.values ?? []),
+    stats: statsTitle ? extractInstagramStats(grids[1]?.values ?? []) : [],
+  };
+}
+
+export async function loadInstagramGrowth(env: Env): Promise<{
+  accounts: InstagramAccount[];
+  stats: InstagramStatsPoint[];
+}> {
+  readServiceAccount(env);
+  try {
+    return await fetchInstagramWorkbook(instagramSpreadsheetId(env));
   } catch (error) {
     throw new Error(safeSheetError(error));
   }
