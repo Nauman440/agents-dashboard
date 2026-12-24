@@ -54,7 +54,7 @@ export interface LinkedInQuery {
   day: string | null;
   week: string | null;
   industry: LinkedInIndustry;
-  status: LinkedInStatus | "all";
+  status: LinkedInStatus | "pending" | "sent" | "all";
   q: string;
 }
 
@@ -84,7 +84,8 @@ export interface PreparedLinkedIn {
     dental: number;
   };
   people: LinkedInPerson[];
-  statusCounts: { status: LinkedInStatus | "all"; label: string; count: number }[];
+  statusCounts: { status: LinkedInQuery["status"]; label: string; count: number }[];
+  emptyPeopleMessage: string;
   industryCounts: { industry: LinkedInIndustry; label: string; count: number }[];
   days: { day: string; label: string; requests: number; comments: number }[];
   previousDay: string;
@@ -162,6 +163,18 @@ function statusOf(raw: string): { status: LinkedInStatus; label: string; help: s
   }
   if (!value) return { status: "other", label: "Status not set", help: "The sheet does not say where this person stands." };
   return { status: "other", label: raw.trim(), help: "This status is shown as written in the sheet." };
+}
+
+export function isAcceptedRequest(person: Pick<LinkedInPerson, "status" | "acceptedDay">): boolean {
+  return person.status === "accepted" || Boolean(person.acceptedDay);
+}
+
+export function isPendingRequest(person: Pick<LinkedInPerson, "status" | "acceptedDay">): boolean {
+  return person.status === "sent" && !person.acceptedDay;
+}
+
+export function isSentRequest(person: Pick<LinkedInPerson, "status" | "acceptedDay">): boolean {
+  return isPendingRequest(person) || isAcceptedRequest(person);
 }
 
 function industryOf(raw: string): string {
@@ -281,9 +294,11 @@ export function parseLinkedInQuery(input: {
   q?: string;
 }): LinkedInQuery {
   const status: LinkedInQuery["status"] =
-    input.status === "sent" || input.status === "hold" || input.status === "connected" || input.status === "accepted"
-      ? input.status
-      : "all";
+    input.status === "total-sent" || input.status === "sent"
+      ? "sent"
+      : input.status === "pending" || input.status === "hold" || input.status === "connected" || input.status === "accepted"
+        ? input.status
+        : "all";
   return {
     view: input.view === "weekly" ? "weekly" : "daily",
     day: isDayKey(input.day) ? input.day : null,
@@ -382,7 +397,10 @@ export function prepareLinkedIn(
   const people = data.people.filter((person) => {
     if (query.industry === "hvac" && person.industry !== "HVAC") return false;
     if (query.industry === "dental" && person.industry !== "Dental") return false;
-    if (query.status !== "all" && person.status !== query.status) return false;
+    if (query.status === "pending" && !isPendingRequest(person)) return false;
+    if (query.status === "accepted" && !isAcceptedRequest(person)) return false;
+    if (query.status === "sent" && !isSentRequest(person)) return false;
+    if (query.status !== "all" && query.status !== "pending" && query.status !== "accepted" && query.status !== "sent" && person.status !== query.status) return false;
     if (query.q && !`${person.name} ${person.business}`.toLowerCase().includes(query.q.toLowerCase())) return false;
     return true;
   });
@@ -415,12 +433,17 @@ export function prepareLinkedIn(
       dental: data.people.filter((person) => person.industry === "Dental").length,
     },
     people,
+    emptyPeopleMessage:
+      query.status === "accepted" && data.people.every((person) => !isAcceptedRequest(person))
+        ? "No one has accepted a connection request yet"
+        : "No people match this search.",
     statusCounts: [
       { status: "all", label: "All", count: data.people.length },
-      { status: "sent", label: "Request sent, waiting", count: data.people.filter((person) => person.status === "sent").length },
+      { status: "sent", label: "Total sent requests", count: data.people.filter((person) => isSentRequest(person)).length },
+      { status: "pending", label: "Pending requests", count: data.people.filter((person) => isPendingRequest(person)).length },
+      { status: "accepted", label: "Accepted requests", count: data.people.filter((person) => isAcceptedRequest(person)).length },
       { status: "hold", label: "On hold", count: data.people.filter((person) => person.status === "hold").length },
       { status: "connected", label: "Already connected", count: data.people.filter((person) => person.status === "connected").length },
-      { status: "accepted", label: "Accepted", count: data.people.filter((person) => person.status === "accepted").length },
     ],
     industryCounts: [
       { industry: "all", label: "All", count: data.people.length },

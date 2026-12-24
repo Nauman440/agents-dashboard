@@ -192,17 +192,18 @@ function LinkedInBoard({ prepared }: { prepared: PreparedLinkedIn }) {
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold">All people</h2>
         <p className="text-base leading-7 text-muted">
-          Request sent, waiting means the connection request went out and has not been accepted. On hold means the owner still needs to be confirmed. Already connected means no request was needed.
+          Total sent requests includes everyone who was sent a connection request. Pending requests were sent and have not been accepted yet. Accepted requests are the ones people accepted. On hold means the owner still needs to be confirmed. Already connected means no request was needed.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {prepared.statusCounts.map((item) => (
             <a
               key={item.status}
               href={linkedInHref(query, { status: item.status })}
-              className={`rounded-2xl border px-4 py-3 ${query.status === item.status ? "border-ink bg-ink text-bg" : "border-line bg-surface"}`}
+              aria-current={query.status === item.status ? "page" : undefined}
+              className={`rounded-2xl border px-5 py-4 ${query.status === item.status ? "border-ink bg-ink text-bg" : "border-line bg-surface"}`}
             >
-              <span className="block text-base font-semibold">{item.label}</span>
-              <span className="mt-1 block font-mono text-2xl tabular-nums">{formatNumber(item.count)}</span>
+              <span className="block text-lg font-semibold">{item.label}</span>
+              <span className="mt-2 block font-mono text-3xl tabular-nums">{formatNumber(item.count)}</span>
             </a>
           ))}
         </div>
@@ -217,7 +218,7 @@ function LinkedInBoard({ prepared }: { prepared: PreparedLinkedIn }) {
           </label>
           <button type="submit" className="rounded-full bg-ink px-5 py-3 text-base font-medium text-bg">Search</button>
         </form>
-        {prepared.people.length === 0 ? <Empty text="No people match this search." /> : prepared.people.map((person) => <PersonCard key={`${person.name}-${person.business}`} person={person} details />)}
+        {prepared.people.length === 0 ? <Empty text={prepared.emptyPeopleMessage} /> : prepared.people.map((person) => <PersonCard key={`${person.name}-${person.business}`} person={person} details />)}
       </section>
     </div>
   );
