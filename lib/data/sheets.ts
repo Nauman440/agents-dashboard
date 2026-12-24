@@ -9,6 +9,15 @@ import {
   type InstagramAccount,
   type InstagramStatsPoint,
 } from "@/lib/data/instagram-growth";
+import {
+  extractLinkedInComments,
+  extractLinkedInLog,
+  extractLinkedInPeople,
+  linkedInSpreadsheetId,
+  type LinkedInComment,
+  type LinkedInDayLog,
+  type LinkedInPerson,
+} from "@/lib/data/linkedin-outreach";
 import { extractLeadRecords, type LeadDetail } from "@/lib/data/lead-list";
 import { attachOutreach, extractSocialRecords, type SocialItem } from "@/lib/data/social-queue";
 import { sheetRanges } from "@/lib/data/sheet-config";
@@ -192,6 +201,59 @@ export async function loadInstagramGrowth(env: Env): Promise<{
     return await fetchInstagramWorkbook(instagramSpreadsheetId(env));
   } catch (error) {
     throw new Error(safeSheetError(error));
+  }
+}
+
+export type LinkedInLoad =
+  | { ok: true; people: LinkedInPerson[]; comments: LinkedInComment[]; log: LinkedInDayLog[] }
+  | { ok: false; message: string };
+
+async function fetchLinkedInWorkbook(spreadsheetId: string): Promise<{
+  people: LinkedInPerson[];
+  comments: LinkedInComment[];
+  log: LinkedInDayLog[];
+}> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+  const account = readServiceAccount(process.env);
+  const token = await serviceAccountToken(account.email, account.privateKey);
+  const endpoint = new URL(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet`,
+  );
+  for (const tab of ["Prospects", "Comments", "Daily_Log"]) {
+    endpoint.searchParams.append("ranges", `'${tab}'!A1:ZZ`);
+  }
+  endpoint.searchParams.set("majorDimension", "ROWS");
+  endpoint.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
+  endpoint.searchParams.set("dateTimeRenderOption", "FORMATTED_STRING");
+  const response = await fetch(endpoint, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (response.status === 403 || response.status === 401) {
+    throw new Error("LINKEDIN_UNSHARED");
+  }
+  if (!response.ok) throw sheetError(response.status);
+  const payload = (await response.json()) as { valueRanges?: { values?: string[][] }[] };
+  const grids = payload.valueRanges ?? [];
+  return {
+    people: extractLinkedInPeople(grids[0]?.values ?? []),
+    comments: extractLinkedInComments(grids[1]?.values ?? []),
+    log: extractLinkedInLog(grids[2]?.values ?? []),
+  };
+}
+
+export async function loadLinkedInOutreach(env: Env): Promise<LinkedInLoad> {
+  try {
+    readServiceAccount(env);
+    const data = await fetchLinkedInWorkbook(linkedInSpreadsheetId(env));
+    return { ok: true, ...data };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "LINKEDIN_UNSHARED" || /403|denied|not shared/i.test(message)) {
+      return { ok: false, message: "The LinkedIn tracker isn't shared with the dashboard yet" };
+    }
+    return { ok: false, message: "The LinkedIn tracker could not be read right now." };
   }
 }
 

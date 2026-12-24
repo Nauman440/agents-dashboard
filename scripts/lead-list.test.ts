@@ -249,6 +249,7 @@ describe("lead list", () => {
     assert.equal(cacheControlFor("/social")?.["Cache-Control"], "private, no-store");
     assert.equal(cacheControlFor("/content")?.["Cache-Control"], "private, no-store");
     assert.equal(cacheControlFor("/instagram")?.["Cache-Control"], "private, no-store");
+    assert.equal(cacheControlFor("/linkedin")?.["Cache-Control"], "private, no-store");
     assert.equal(cacheControlFor("/"), null);
     assert.equal(cacheControlFor("/api/leads"), null);
   });

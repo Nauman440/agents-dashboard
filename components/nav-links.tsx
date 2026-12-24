@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/social", label: "Social Queue" },
   { href: "/content", label: "Content Creator" },
   { href: "/instagram", label: "Instagram Growth" },
+  { href: "/linkedin", label: "LinkedIn Outreach" },
   { href: "/agents", label: "Agents" },
   { href: "/pipeline", label: "Pipeline" },
 ];
@@ -32,7 +33,7 @@ export function NavLinks({ orientation }: { orientation: "row" | "col" }) {
       {LINKS.map((link) => {
         const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
         const query = new URLSearchParams();
-        if (link.href !== "/leads" && link.href !== "/social" && link.href !== "/content" && link.href !== "/instagram") {
+        if (link.href !== "/leads" && link.href !== "/social" && link.href !== "/content" && link.href !== "/instagram" && link.href !== "/linkedin") {
           query.set("range", range);
         }
         if (link.href === "/agents" && agent) query.set("agent", agent);

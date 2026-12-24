@@ -1,6 +1,6 @@
 # Agent Report
 
-Performance report for the bots Nauman runs at HVAC Digitals and Morosoft. It can read a private Google Sheet, or stay on the built-in sample history. Overview, Agents, and Pipeline send counts only. The Leads page, the Social Queue, the Content Creator screen, and Instagram Growth, behind the same password, show the working details. Those pages are `Cache-Control: private, no-store` so the CDN does not keep the rows.
+Performance report for the bots Nauman runs at HVAC Digitals and Morosoft. It can read a private Google Sheet, or stay on the built-in sample history. Overview, Agents, and Pipeline send counts only. The Leads page, the Social Queue, the Content Creator screen, Instagram Growth, and LinkedIn Outreach, behind the same password, show the working details. Those pages are `Cache-Control: private, no-store` so the CDN does not keep the rows.
 
 The views:
 
@@ -9,6 +9,7 @@ The views:
 - **Social Queue** — Facebook and LinkedIn messages from `Social_Queue`, with the words to copy (`/social`).
 - **Content Creator** — daily and weekly LinkedIn and Instagram posts from `Content_Queue`, with live post links (`/content`).
 - **Instagram Growth** — the separate Instagram Prospects sheet: daily and weekly follows and comments, plus the account list (`/instagram`).
+- **LinkedIn Outreach** — the separate LinkedIn tracker: daily connection requests and comments, plus the people list (`/linkedin`).
 - **Agents** — Prospector, Auditor, Outreach, LinkedIn Outreach, Instagram HVAC, and Content Creator read a mapped tab. Rocket and Developer have no tab, so they show an empty state.
 - **Pipeline** — the same counts as a funnel. The Pipeline sheet itself is separate and shows “no data yet” while it is empty.
 
@@ -49,6 +50,7 @@ Copy `.env.example` to `.env.local` for local work. On Vercel, set the same name
 | `METRICS_SOURCE` | `sample` (default), `json`, or `sheets`. |
 | `GOOGLE_SHEETS_ID` | Spreadsheet id from the sheet URL. No default. The page errors if it is missing. |
 | `INSTAGRAM_SHEETS_ID` | Optional. Instagram Prospects spreadsheet id. If unset, the dashboard uses the known Instagram sheet. |
+| `LINKEDIN_SHEETS_ID` | Optional. LinkedIn Outreach Tracker spreadsheet id. If unset, the dashboard uses the known LinkedIn sheet. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Full service-account key JSON. Alternative to the two variables below. If both styles are set, this one is used. |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Service account `client_email`. |
 | `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | Service account `private_key`. Paste it as one line with `\n` for the line breaks. |
